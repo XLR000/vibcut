@@ -7,7 +7,7 @@ interface ProjectState {
   status: "idle" | "loading" | "ready" | "error";
   errorMessage: string | null;
   loadRecentProjects: () => Promise<void>;
-  createProject: () => Promise<void>;
+  createProject: () => Promise<ProjectSummary | null>;
   openProject: (projectId: string) => Promise<void>;
   removeRecentProject: (projectId: string) => Promise<void>;
 }
@@ -38,7 +38,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const api = getProjectApi();
     if (!api) {
       set({ status: "error", errorMessage: "项目服务未连接" });
-      return;
+      return null;
     }
 
     set({ status: "loading", errorMessage: null });
@@ -46,8 +46,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const project = await api.create();
       const recentProjects = await api.listRecent();
       set({ currentProject: project, recentProjects, status: "ready" });
+      return project;
     } catch (error) {
       set({ status: "error", errorMessage: getErrorMessage(error) });
+      return null;
     }
   },
 

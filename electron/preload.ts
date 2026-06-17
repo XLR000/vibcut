@@ -12,6 +12,16 @@ const vibcutApi = {
     removeRecent: (projectId: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.PROJECT_REMOVE_RECENT, projectId),
     delete: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PROJECT_DELETE, input)
+  },
+  media: {
+    selectImportFiles: () => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_SELECT_IMPORT_FILES),
+    importFiles: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_IMPORT, input),
+    listProjectAssets: (projectId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEDIA_LIST_PROJECT, projectId)
+  },
+  providers: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_LIST),
+    saveDefault: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_SAVE_DEFAULT, input)
   }
 };
 

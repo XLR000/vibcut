@@ -3,7 +3,8 @@
   gap: var(--space-md);
 }
 
-.create-project-button {
+.create-project-button,
+.secondary-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -86,4 +87,9 @@
   border-radius: 8px;
   background: transparent;
   color: var(--color-muted);
+}
+
+.secondary-button {
+  justify-self: start;
+  background: transparent;
 }

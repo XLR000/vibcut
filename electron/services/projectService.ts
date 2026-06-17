@@ -71,6 +71,10 @@ export class ProjectService {
     return { ...this.toSummary(row), lastOpenedAt: timestamp };
   }
 
+  getProject(projectId: string): ProjectSummary {
+    return this.toSummary(this.getActiveProjectRow(projectId));
+  }
+
   listRecentProjects(limit = 5): ProjectSummary[] {
     const rows = this.database.db
       .select()

@@ -2,5 +2,6 @@
 @import "./tokens.css";
 @import "./base.css";
 @import "./project-start.css";
+@import "./provider.css";
 @import "./workbench-shell.css";
 @import "./timeline.css";

@@ -10,11 +10,13 @@ import {
   Settings,
   Sparkles,
   Undo2,
-  Upload,
   Wand2
 } from "lucide-react";
+import { ImportDropzone } from "../import/ImportDropzone";
 import { ProjectStartScreen } from "../projects/ProjectStartScreen";
 import { useProjectStore } from "../projects/projectStore";
+import { ProviderSetupPanel } from "../providers/ProviderSetupPanel";
+import { ProviderStatusCard } from "../providers/ProviderStatusCard";
 
 const navItems = [
   { label: "Agent", icon: Bot, active: true },
@@ -72,15 +74,9 @@ export function WorkbenchShell() {
 
         <ProjectStartScreen />
 
-        <section className="import-card" aria-label="素材导入">
-          <div className="import-icon">
-            <Upload aria-hidden="true" size={22} />
-          </div>
-          <div>
-            <h2>导入口播素材</h2>
-            <p>MP4 / MOV，单项目最多 30 分钟</p>
-          </div>
-        </section>
+        <ImportDropzone />
+
+        <ProviderSetupPanel />
 
         <section className="agent-input" aria-label="Agent 指令">
           <label htmlFor="agent-command">剪辑目标</label>
@@ -114,11 +110,7 @@ export function WorkbenchShell() {
             <p className="eyebrow">当前项目</p>
             <h2>{currentProject?.name ?? "未命名项目"}</h2>
           </div>
-          <div className="status-pills" aria-label="Provider 状态">
-            <span>Codex 未连接</span>
-            <span>Claude Code 未连接</span>
-            <span>第三方 API 未配置</span>
-          </div>
+          <ProviderStatusCard />
         </header>
 
         <section className="preview-stage" aria-label="视频预览">
