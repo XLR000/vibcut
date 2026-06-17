@@ -1,11 +1,33 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkbenchShell } from "./WorkbenchShell";
+import { useProjectStore } from "../projects/projectStore";
+
+beforeEach(() => {
+  useProjectStore.setState({
+    currentProject: null,
+    recentProjects: [],
+    status: "idle",
+    errorMessage: null
+  });
+
+  window.vibcut = {
+    getAppStatus: vi.fn(),
+    projects: {
+      create: vi.fn(),
+      open: vi.fn(),
+      listRecent: vi.fn().mockResolvedValue([]),
+      removeRecent: vi.fn(),
+      delete: vi.fn()
+    }
+  };
+});
 
 describe("WorkbenchShell", () => {
-  it("renders the required rail entries and lightweight timeline", () => {
+  it("renders the required rail entries and lightweight timeline", async () => {
     render(<WorkbenchShell />);
 
+    await waitFor(() => expect(window.vibcut?.projects.listRecent).toHaveBeenCalled());
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
     expect(screen.getByTitle("Agent")).toBeInTheDocument();
     expect(screen.getByTitle("素材")).toBeInTheDocument();

@@ -13,6 +13,8 @@ import {
   Upload,
   Wand2
 } from "lucide-react";
+import { ProjectStartScreen } from "../projects/ProjectStartScreen";
+import { useProjectStore } from "../projects/projectStore";
 
 const navItems = [
   { label: "Agent", icon: Bot, active: true },
@@ -30,6 +32,8 @@ const executionSteps = [
 ];
 
 export function WorkbenchShell() {
+  const currentProject = useProjectStore((state) => state.currentProject);
+
   return (
     <main className="app-shell" aria-label="VibCut 工作台">
       <aside className="rail" aria-label="主导航">
@@ -65,6 +69,8 @@ export function WorkbenchShell() {
             <span className="sr-only">折叠面板</span>
           </button>
         </header>
+
+        <ProjectStartScreen />
 
         <section className="import-card" aria-label="素材导入">
           <div className="import-icon">
@@ -106,7 +112,7 @@ export function WorkbenchShell() {
         <header className="top-status">
           <div>
             <p className="eyebrow">当前项目</p>
-            <h2>未命名项目</h2>
+            <h2>{currentProject?.name ?? "未命名项目"}</h2>
           </div>
           <div className="status-pills" aria-label="Provider 状态">
             <span>Codex 未连接</span>

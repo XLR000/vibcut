@@ -1,10 +1,17 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import path from "node:path";
 import { IPC_CHANNELS } from "../src/shared/ipc/channels";
+import { registerProjectHandlers } from "./ipc/projectHandlers";
+import { ProjectService } from "./services/projectService";
 
 const isDev = !app.isPackaged;
 
 let mainWindow: BrowserWindow | null = null;
+let projectService: ProjectService | null = null;
+
+if (process.env.VIBCUT_USER_DATA_DIR) {
+  app.setPath("userData", path.resolve(process.env.VIBCUT_USER_DATA_DIR));
+}
 
 async function createMainWindow(): Promise<void> {
   mainWindow = new BrowserWindow({
@@ -39,6 +46,8 @@ ipcMain.handle(IPC_CHANNELS.APP_STATUS, () => ({
 }));
 
 app.whenReady().then(async () => {
+  projectService = new ProjectService({ appDataDir: app.getPath("userData") });
+  registerProjectHandlers(projectService);
   await createMainWindow();
 
   app.on("activate", async () => {
@@ -52,4 +61,8 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
     app.quit();
   }
+});
+
+app.on("before-quit", () => {
+  projectService?.close();
 });

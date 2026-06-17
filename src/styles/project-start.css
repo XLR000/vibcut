@@ -1,0 +1,89 @@
+.project-start {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.create-project-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: 40px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface-strong);
+  color: var(--color-text);
+  font-weight: 680;
+}
+
+.create-project-button:hover {
+  border-color: rgba(243, 178, 77, 0.46);
+}
+
+.create-project-button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.recent-projects {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.recent-projects header,
+.recent-projects li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.recent-projects header span,
+.empty-recent,
+.project-error {
+  color: var(--color-text-dim);
+  font-size: 13px;
+}
+
+.project-error {
+  color: var(--color-danger);
+}
+
+.recent-projects ol {
+  display: grid;
+  gap: var(--space-sm);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.recent-project-button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  padding: 0 10px;
+  background: var(--color-surface);
+  color: var(--color-text-dim);
+}
+
+.recent-project-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remove-recent-button {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-muted);
+}

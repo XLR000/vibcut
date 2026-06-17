@@ -8,5 +8,6 @@ coverage/
 !.env.example
 *.log
 *.local
+.vibcut-dev-data/
 out/
 release/

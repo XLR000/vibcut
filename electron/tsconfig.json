@@ -10,5 +10,5 @@
     "types": ["node", "electron"],
     "noEmit": true
   },
-  "include": ["*.ts"]
+  "include": ["**/*.ts", "../src/shared/**/*.ts"]
 }
