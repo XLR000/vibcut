@@ -32,6 +32,12 @@
   color: var(--color-text-dim);
 }
 
+.provider-option small {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
 .provider-option.is-default {
   border-color: rgba(243, 178, 77, 0.52);
   color: var(--color-primary-strong);

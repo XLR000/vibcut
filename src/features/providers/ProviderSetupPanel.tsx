@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Check, KeyRound } from "lucide-react";
-import { getProviderLabel, useProviderStore } from "./providerStore";
+import { getProviderLabel, getProviderStatusText, useProviderStore } from "./providerStore";
 import type { ProviderType } from "../../shared/providers/types";
 
 const providerTypes: ProviderType[] = ["Codex", "ClaudeCode", "ThirdPartyAPI"];
@@ -36,6 +36,7 @@ export function ProviderSetupPanel() {
             >
               {isDefault ? <Check aria-hidden="true" size={16} /> : <KeyRound size={16} />}
               <span>{getProviderLabel(providerType)}</span>
+              <small>{getProviderStatusText(provider?.authStatus ?? "not_configured")}</small>
             </button>
           );
         })}

@@ -1,5 +1,5 @@
 export type ProviderType = "Codex" | "ClaudeCode" | "ThirdPartyAPI";
-export type ProviderAuthStatus = "not_configured" | "connected" | "error";
+export type ProviderAuthStatus = "not_configured" | "connecting" | "connected" | "error";
 
 export interface ProviderConfigSummary {
   id: string;

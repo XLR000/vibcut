@@ -25,7 +25,7 @@ export function ImportDropzone() {
       </div>
       <div>
         <h2>导入口播素材</h2>
-        <p>MP4 / MOV / SRT / VTT，单项目最多 30 分钟</p>
+        <p>MP4 / MOV / SRT / VTT；时长校验将在媒体分析阶段执行</p>
         {assets.length > 0 ? <p>{assets.length} 个素材已复制到项目目录</p> : null}
         {errorMessage ? <p className="project-error">{errorMessage}</p> : null}
       </div>

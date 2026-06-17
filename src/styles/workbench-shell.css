@@ -159,6 +159,11 @@
   font-weight: 720;
 }
 
+.primary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
 .execution-tree {
   align-self: start;
   padding-top: var(--space-md);

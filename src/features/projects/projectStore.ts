@@ -3,6 +3,7 @@ import type { ProjectSummary } from "../../shared/projects/types";
 
 interface ProjectState {
   currentProject: ProjectSummary | null;
+  draftTargetAspectRatio: ProjectSummary["settings"]["targetAspectRatio"];
   recentProjects: ProjectSummary[];
   status: "idle" | "loading" | "ready" | "error";
   errorMessage: string | null;
@@ -10,10 +11,13 @@ interface ProjectState {
   createProject: () => Promise<ProjectSummary | null>;
   openProject: (projectId: string) => Promise<void>;
   removeRecentProject: (projectId: string) => Promise<void>;
+  deleteProject: (projectId: string, deleteFiles: boolean) => Promise<void>;
+  setTargetAspectRatio: (targetAspectRatio: ProjectSummary["settings"]["targetAspectRatio"]) => void;
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
   currentProject: null,
+  draftTargetAspectRatio: "16:9",
   recentProjects: [],
   status: "idle",
   errorMessage: null,
@@ -43,7 +47,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
     set({ status: "loading", errorMessage: null });
     try {
-      const project = await api.create();
+      const project = await api.create({
+        settings: { targetAspectRatio: get().draftTargetAspectRatio }
+      });
       const recentProjects = await api.listRecent();
       set({ currentProject: project, recentProjects, status: "ready" });
       return project;
@@ -80,6 +86,39 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     await api.removeRecent(projectId);
     const recentProjects = get().recentProjects.filter((project) => project.id !== projectId);
     set({ recentProjects });
+  },
+
+  async deleteProject(projectId: string, deleteFiles: boolean) {
+    const api = getProjectApi();
+    if (!api) {
+      set({ status: "error", errorMessage: "项目服务未连接" });
+      return;
+    }
+
+    set({ status: "loading", errorMessage: null });
+    try {
+      await api.delete({ projectId, deleteFiles });
+      const recentProjects = await api.listRecent();
+      set((state) => ({
+        currentProject: state.currentProject?.id === projectId ? null : state.currentProject,
+        recentProjects,
+        status: "ready"
+      }));
+    } catch (error) {
+      set({ status: "error", errorMessage: getErrorMessage(error) });
+    }
+  },
+
+  setTargetAspectRatio(targetAspectRatio) {
+    set((state) => ({
+      currentProject: state.currentProject
+        ? {
+            ...state.currentProject,
+            settings: { ...state.currentProject.settings, targetAspectRatio }
+          }
+        : state.currentProject,
+      draftTargetAspectRatio: targetAspectRatio
+    }));
   }
 }));
 

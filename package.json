@@ -11,7 +11,7 @@
     "build": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p electron/tsconfig.json && tsup electron/main.ts electron/preload.ts --format cjs --out-dir dist-electron --external electron --external better-sqlite3 --clean && vite build",
     "rebuild:native": "electron-rebuild -f -w better-sqlite3",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p electron/tsconfig.json",
-    "test": "vitest run",
+    "test": "COREPACK_HOME=/tmp/vibcut-corepack corepack pnpm rebuild better-sqlite3 && vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {

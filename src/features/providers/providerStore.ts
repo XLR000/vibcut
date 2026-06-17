@@ -8,6 +8,7 @@ import type {
 interface ProviderState {
   providers: ProviderConfigSummary[];
   status: "idle" | "loading" | "ready" | "error";
+  pendingProviderType: ProviderType | null;
   errorMessage: string | null;
   loadProviders: () => Promise<void>;
   saveDefaultProvider: (input: SaveProviderConfigInput) => Promise<void>;
@@ -16,6 +17,7 @@ interface ProviderState {
 export const useProviderStore = create<ProviderState>((set) => ({
   providers: [],
   status: "idle",
+  pendingProviderType: null,
   errorMessage: null,
 
   async loadProviders() {
@@ -25,12 +27,12 @@ export const useProviderStore = create<ProviderState>((set) => ({
       return;
     }
 
-    set({ status: "loading", errorMessage: null });
+    set({ status: "loading", pendingProviderType: null, errorMessage: null });
     try {
       const providers = await api.list();
-      set({ providers, status: "ready" });
+      set({ providers, status: "ready", pendingProviderType: null });
     } catch (error) {
-      set({ status: "error", errorMessage: getErrorMessage(error) });
+      set({ status: "error", pendingProviderType: null, errorMessage: getErrorMessage(error) });
     }
   },
 
@@ -41,13 +43,13 @@ export const useProviderStore = create<ProviderState>((set) => ({
       return;
     }
 
-    set({ status: "loading", errorMessage: null });
+    set({ status: "loading", pendingProviderType: input.providerType, errorMessage: null });
     try {
       await api.saveDefault(input);
       const providers = await api.list();
-      set({ providers, status: "ready" });
+      set({ providers, status: "ready", pendingProviderType: null });
     } catch (error) {
-      set({ status: "error", errorMessage: getErrorMessage(error) });
+      set({ status: "error", pendingProviderType: input.providerType, errorMessage: getErrorMessage(error) });
     }
   }
 }));
@@ -62,6 +64,22 @@ export function getProviderLabel(providerType: ProviderType): string {
   }
 
   return "Codex";
+}
+
+export function getProviderStatusText(status: ProviderConfigSummary["authStatus"]): string {
+  if (status === "connecting") {
+    return "连接中";
+  }
+
+  if (status === "connected") {
+    return "已连接";
+  }
+
+  if (status === "error") {
+    return "错误";
+  }
+
+  return "未配置";
 }
 
 function getErrorMessage(error: unknown): string {

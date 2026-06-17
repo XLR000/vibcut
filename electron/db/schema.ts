@@ -41,7 +41,7 @@ export const providerConfigs = sqliteTable("provider_configs", {
   }).notNull(),
   displayName: text("display_name").notNull(),
   authStatus: text("auth_status", {
-    enum: ["not_configured", "connected", "error"]
+    enum: ["not_configured", "connecting", "connected", "error"]
   }).notNull(),
   modelId: text("model_id"),
   reasoningLevel: text("reasoning_level"),

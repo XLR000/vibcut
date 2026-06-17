@@ -13,6 +13,7 @@ import {
   Wand2
 } from "lucide-react";
 import { ImportDropzone } from "../import/ImportDropzone";
+import { AspectRatioSelector } from "../projects/AspectRatioSelector";
 import { ProjectStartScreen } from "../projects/ProjectStartScreen";
 import { useProjectStore } from "../projects/projectStore";
 import { ProviderSetupPanel } from "../providers/ProviderSetupPanel";
@@ -76,6 +77,8 @@ export function WorkbenchShell() {
 
         <ImportDropzone />
 
+        <AspectRatioSelector />
+
         <ProviderSetupPanel />
 
         <section className="agent-input" aria-label="Agent 指令">
@@ -85,9 +88,9 @@ export function WorkbenchShell() {
             placeholder="节奏紧一点，去掉停顿和重复表达"
             rows={4}
           />
-          <button className="primary-button" type="button">
+          <button className="primary-button" disabled title="Phase 4 接入分析流程" type="button">
             <Wand2 aria-hidden="true" size={17} />
-            开始分析
+            等待素材分析
           </button>
         </section>
 

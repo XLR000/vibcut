@@ -1,10 +1,11 @@
 import { useEffect } from "react";
-import { FolderOpen, Plus, X } from "lucide-react";
+import { FolderOpen, Plus, Trash2, X } from "lucide-react";
 import { useProjectStore } from "./projectStore";
 
 export function ProjectStartScreen() {
   const {
     createProject,
+    deleteProject,
     errorMessage,
     loadRecentProjects,
     openProject,
@@ -52,15 +53,34 @@ export function ProjectStartScreen() {
                 <FolderOpen aria-hidden="true" size={16} />
                 <span>{project.name}</span>
               </button>
-              <button
-                className="remove-recent-button"
-                onClick={() => void removeRecentProject(project.id)}
-                title="从最近项目移除"
-                type="button"
-              >
-                <X aria-hidden="true" size={14} />
-                <span className="sr-only">从最近项目移除</span>
-              </button>
+              <div className="recent-project-actions">
+                <button
+                  className="remove-recent-button"
+                  onClick={() => void removeRecentProject(project.id)}
+                  title="从最近项目移除"
+                  type="button"
+                >
+                  <X aria-hidden="true" size={14} />
+                  <span className="sr-only">从最近项目移除</span>
+                </button>
+                <button
+                  className="delete-project-button"
+                  onClick={() => {
+                    const confirmed = window.confirm(
+                      `确认删除「${project.name}」的 VibCut 项目文件？原始素材不会被删除。`
+                    );
+
+                    if (confirmed) {
+                      void deleteProject(project.id, true);
+                    }
+                  }}
+                  title="删除项目文件"
+                  type="button"
+                >
+                  <Trash2 aria-hidden="true" size={14} />
+                  <span className="sr-only">删除项目文件</span>
+                </button>
+              </div>
             </li>
           ))}
         </ol>

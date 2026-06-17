@@ -78,7 +78,13 @@
   white-space: nowrap;
 }
 
-.remove-recent-button {
+.recent-project-actions {
+  display: inline-flex;
+  gap: var(--space-xs);
+}
+
+.remove-recent-button,
+.delete-project-button {
   display: inline-grid;
   width: 30px;
   height: 30px;
@@ -89,7 +95,37 @@
   color: var(--color-muted);
 }
 
+.delete-project-button:hover {
+  border-color: rgba(219, 107, 84, 0.62);
+  color: var(--color-danger);
+}
+
 .secondary-button {
   justify-self: start;
   background: transparent;
+}
+
+.aspect-ratio-selector {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.aspect-ratio-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-sm);
+}
+
+.aspect-ratio {
+  min-height: 34px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-dim);
+}
+
+.aspect-ratio.is-active {
+  border-color: rgba(243, 178, 77, 0.52);
+  color: var(--color-primary-strong);
+  background: rgba(243, 178, 77, 0.08);
 }
