@@ -1,0 +1,71 @@
+.timeline {
+  display: grid;
+  grid-template-rows: 56px 34px 1fr 1fr;
+  padding: 0 var(--space-md) var(--space-md);
+}
+
+.timeline-header {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.time-ruler {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  align-items: center;
+  color: var(--color-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+.track-row {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  min-height: 58px;
+  border-top: 1px solid rgba(46, 43, 39, 0.72);
+}
+
+.track-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.track-lane {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--space-md);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.subtitle-lane {
+  background: rgba(243, 178, 77, 0.035);
+}
+
+.playhead {
+  position: absolute;
+  inset: 0 auto 0 26px;
+  width: 2px;
+  background: var(--color-primary-strong);
+}
+
+.empty-clip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  padding: 0 12px;
+  background: var(--color-surface-strong);
+}
+
+@media (max-width: 1180px) {
+  .app-shell {
+    grid-template-columns: 64px minmax(900px, 1fr);
+  }
+
+  .side-panel {
+    display: none;
+  }
+}
