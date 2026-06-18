@@ -1,8 +1,10 @@
 .app-shell {
   display: grid;
   grid-template-columns: 64px 360px minmax(720px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   width: 100vw;
   height: 100vh;
+  overflow: hidden;
   background: var(--color-bg);
 }
 
@@ -14,6 +16,8 @@
   padding: 18px 10px;
   border-right: 1px solid var(--color-line);
   background: #101010;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .brand-mark {
@@ -54,10 +58,31 @@
   background: var(--color-surface);
 }
 
+.rail-button:disabled,
+.icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.rail-button:disabled:hover,
+.icon-button:disabled:hover {
+  border-color: transparent;
+  color: var(--color-muted);
+  background: transparent;
+}
+
 .rail-button.is-active {
   border-color: rgba(243, 178, 77, 0.42);
   color: var(--color-primary-strong);
   background: rgba(243, 178, 77, 0.1);
+}
+
+.rail-button.is-active:disabled,
+.rail-button.is-active:disabled:hover {
+  border-color: rgba(243, 178, 77, 0.42);
+  color: var(--color-primary-strong);
+  background: rgba(243, 178, 77, 0.1);
+  opacity: 0.72;
 }
 
 .side-panel {
@@ -67,6 +92,8 @@
   padding: 22px;
   border-right: 1px solid var(--color-line);
   background: var(--color-panel);
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .panel-header,
@@ -89,7 +116,7 @@
 
 .import-card {
   display: grid;
-  grid-template-columns: 44px 1fr;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   gap: var(--space-md);
   align-items: center;
   min-height: 112px;
@@ -197,8 +224,10 @@
 
 .workspace {
   display: grid;
-  grid-template-rows: 72px minmax(360px, 1fr) 246px;
+  grid-template-rows: 72px minmax(0, 1fr) 246px;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   padding: 18px 20px 20px;
   gap: var(--space-md);
 }
@@ -233,6 +262,7 @@
 .preview-stage {
   display: grid;
   grid-template-rows: 1fr 54px;
+  min-height: 0;
   overflow: hidden;
 }
 

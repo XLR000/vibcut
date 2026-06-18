@@ -47,6 +47,7 @@ describe("ProviderConfigService", () => {
 
     expect(defaultProvider?.providerType).toBe("ThirdPartyAPI");
     expect(defaultProvider?.modelId).toBe("gpt-4.1");
+    expect(defaultProvider?.authStatus).toBe("not_configured");
     expect(JSON.stringify(providers)).not.toContain("sk-");
   });
 });

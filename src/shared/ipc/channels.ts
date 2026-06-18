@@ -8,6 +8,7 @@ export const IPC_CHANNELS = {
   MEDIA_SELECT_IMPORT_FILES: "media:select-import-files",
   MEDIA_IMPORT: "media:import",
   MEDIA_LIST_PROJECT: "media:list-project",
+  MEDIA_REMOVE_ASSET: "media:remove-asset",
   PROVIDER_LIST: "provider:list",
   PROVIDER_SAVE_DEFAULT: "provider:save-default"
 } as const;

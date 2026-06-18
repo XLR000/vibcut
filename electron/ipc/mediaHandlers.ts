@@ -1,6 +1,9 @@
 import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from "electron";
 import { IPC_CHANNELS } from "../../src/shared/ipc/channels";
-import { importMediaInputSchema } from "../../src/shared/validation/mediaSchemas";
+import {
+  importMediaInputSchema,
+  removeMediaAssetInputSchema
+} from "../../src/shared/validation/mediaSchemas";
 import { MediaImportService } from "../services/mediaImportService";
 
 export function registerMediaHandlers(mediaImportService: MediaImportService): void {
@@ -32,5 +35,9 @@ export function registerMediaHandlers(mediaImportService: MediaImportService): v
     }
 
     return mediaImportService.listProjectAssets(projectId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.MEDIA_REMOVE_ASSET, (_event, input: unknown) => {
+    mediaImportService.removeAsset(removeMediaAssetInputSchema.parse(input));
   });
 }

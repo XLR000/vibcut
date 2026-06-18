@@ -6,6 +6,7 @@ import type {
 import type {
   ImportMediaInput,
   MediaAssetSummary,
+  RemoveMediaAssetInput,
   SelectImportFilesResult
 } from "../media/types";
 import type { ProviderConfigSummary, SaveProviderConfigInput } from "../providers/types";
@@ -28,6 +29,7 @@ export interface MediaApi {
   selectImportFiles: () => Promise<SelectImportFilesResult>;
   importFiles: (input: ImportMediaInput) => Promise<MediaAssetSummary[]>;
   listProjectAssets: (projectId: string) => Promise<MediaAssetSummary[]>;
+  removeAsset: (input: RemoveMediaAssetInput) => Promise<void>;
 }
 
 export interface ProviderApi {

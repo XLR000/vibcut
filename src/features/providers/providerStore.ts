@@ -7,8 +7,7 @@ import type {
 
 interface ProviderState {
   providers: ProviderConfigSummary[];
-  status: "idle" | "loading" | "ready" | "error";
-  pendingProviderType: ProviderType | null;
+  status: "idle" | "loading" | "saving" | "ready" | "error";
   errorMessage: string | null;
   loadProviders: () => Promise<void>;
   saveDefaultProvider: (input: SaveProviderConfigInput) => Promise<void>;
@@ -17,7 +16,6 @@ interface ProviderState {
 export const useProviderStore = create<ProviderState>((set) => ({
   providers: [],
   status: "idle",
-  pendingProviderType: null,
   errorMessage: null,
 
   async loadProviders() {
@@ -27,12 +25,12 @@ export const useProviderStore = create<ProviderState>((set) => ({
       return;
     }
 
-    set({ status: "loading", pendingProviderType: null, errorMessage: null });
+    set({ status: "loading", errorMessage: null });
     try {
       const providers = await api.list();
-      set({ providers, status: "ready", pendingProviderType: null });
+      set({ providers, status: "ready" });
     } catch (error) {
-      set({ status: "error", pendingProviderType: null, errorMessage: getErrorMessage(error) });
+      set({ status: "error", errorMessage: getErrorMessage(error) });
     }
   },
 
@@ -43,13 +41,13 @@ export const useProviderStore = create<ProviderState>((set) => ({
       return;
     }
 
-    set({ status: "loading", pendingProviderType: input.providerType, errorMessage: null });
+    set({ status: "saving", errorMessage: null });
     try {
       await api.saveDefault(input);
       const providers = await api.list();
-      set({ providers, status: "ready", pendingProviderType: null });
+      set({ providers, status: "ready" });
     } catch (error) {
-      set({ status: "error", pendingProviderType: input.providerType, errorMessage: getErrorMessage(error) });
+      set({ status: "error", errorMessage: getErrorMessage(error) });
     }
   }
 }));

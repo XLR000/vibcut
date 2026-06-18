@@ -1,8 +1,9 @@
-import { Upload } from "lucide-react";
+import { Trash2, Upload } from "lucide-react";
 import { useMediaStore } from "./mediaStore";
 
 export function ImportDropzone() {
-  const { assets, errorMessage, importFilePaths, selectAndImportFiles, status } = useMediaStore();
+  const { assets, errorMessage, importFilePaths, removeAsset, selectAndImportFiles, status } =
+    useMediaStore();
 
   return (
     <section
@@ -31,12 +32,38 @@ export function ImportDropzone() {
       </div>
       <button
         className="secondary-button"
-        disabled={status === "selecting" || status === "importing"}
+        disabled={
+          status === "loading" ||
+          status === "selecting" ||
+          status === "importing" ||
+          status === "removing"
+        }
         onClick={() => void selectAndImportFiles()}
         type="button"
       >
-        {status === "importing" ? "导入中" : "选择文件"}
+        {status === "loading" ? "加载中" : status === "importing" ? "导入中" : "选择文件"}
       </button>
+      {assets.length > 0 ? (
+        <ul className="imported-assets" aria-label="已导入素材">
+          {assets.map((asset) => (
+            <li key={asset.id}>
+              <span title={asset.fileName}>{asset.fileName}</span>
+              <button
+                aria-label={`从项目移除 ${asset.fileName}`}
+                className="remove-asset-button"
+                disabled={
+                  status === "loading" || status === "importing" || status === "removing"
+                }
+                onClick={() => void removeAsset(asset.id)}
+                title="从项目移除素材"
+                type="button"
+              >
+                <Trash2 aria-hidden="true" size={15} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }

@@ -7,6 +7,11 @@ export const importMediaInputSchema = z.object({
   filePaths: z.array(z.string().min(1)).min(1)
 });
 
+export const removeMediaAssetInputSchema = z.object({
+  projectId: z.string().min(1),
+  assetId: z.string().min(1)
+});
+
 export function isSupportedMediaExtension(extension: string): boolean {
   return supportedMediaExtensions.includes(extension.toLowerCase() as SupportedMediaExtension);
 }

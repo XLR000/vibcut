@@ -17,7 +17,7 @@ export function ProviderSetupPanel() {
     <section className="provider-setup" aria-label="Provider 设置">
       <header>
         <h2>Agent Runtime</h2>
-        {status === "loading" ? <span>保存中</span> : null}
+        {status === "saving" ? <span>保存中</span> : null}
       </header>
 
       {errorMessage ? <p className="project-error">{errorMessage}</p> : null}
@@ -26,17 +26,21 @@ export function ProviderSetupPanel() {
         {providerTypes.map((providerType) => {
           const provider = providers.find((item) => item.providerType === providerType);
           const isDefault = provider?.isDefault ?? false;
+          const label = getProviderLabel(providerType);
+          const statusText = getProviderStatusText(provider?.authStatus ?? "not_configured");
 
           return (
             <button
+              aria-label={`${label} ${statusText}`}
               className={isDefault ? "provider-option is-default" : "provider-option"}
+              disabled={status === "loading" || status === "saving"}
               key={providerType}
               onClick={() => void saveDefaultProvider({ providerType })}
               type="button"
             >
               {isDefault ? <Check aria-hidden="true" size={16} /> : <KeyRound size={16} />}
-              <span>{getProviderLabel(providerType)}</span>
-              <small>{getProviderStatusText(provider?.authStatus ?? "not_configured")}</small>
+              <span>{label}</span>
+              <small>{statusText}</small>
             </button>
           );
         })}

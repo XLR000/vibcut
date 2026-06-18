@@ -69,7 +69,7 @@ export class ProviderConfigService {
       this.database.db
         .update(providerConfigs)
         .set({
-          authStatus: "connected",
+          authStatus: existing.authStatus,
           modelId: input.modelId ?? existing.modelId,
           reasoningLevel: input.reasoningLevel ?? existing.reasoningLevel,
           isDefault: 1,
@@ -84,7 +84,7 @@ export class ProviderConfigService {
       id: this.idFactory(),
       providerType: input.providerType,
       displayName: PROVIDER_LABELS[input.providerType],
-      authStatus: "connected" as const,
+      authStatus: "not_configured" as const,
       modelId: input.modelId ?? null,
       reasoningLevel: input.reasoningLevel ?? null,
       isDefault: 1,

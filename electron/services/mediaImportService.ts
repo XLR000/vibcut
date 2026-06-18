@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,7 +8,8 @@ import { isSupportedMediaExtension } from "../../src/shared/validation/mediaSche
 import type {
   ImportMediaInput,
   MediaAssetSummary,
-  MediaFileType
+  MediaFileType,
+  RemoveMediaAssetInput
 } from "../../src/shared/media/types";
 import { ProjectService } from "./projectService";
 
@@ -42,8 +43,7 @@ export class MediaImportService {
   importFiles(input: ImportMediaInput): MediaAssetSummary[] {
     const project = this.projectService.getProject(input.projectId);
     const workspacePaths = this.projectService.getWorkspacePaths(project.projectPath);
-
-    return input.filePaths.map((filePath) => {
+    const rows = input.filePaths.map((filePath): MediaAssetRow => {
       const sourcePath = path.resolve(filePath);
       const stats = fs.statSync(sourcePath);
 
@@ -59,9 +59,7 @@ export class MediaImportService {
       const id = this.idFactory();
       const fileName = path.basename(sourcePath);
       const workingCopyPath = path.join(workspacePaths.mediaDir, `${id}${extension}`);
-      fs.copyFileSync(sourcePath, workingCopyPath, fs.constants.COPYFILE_EXCL);
-
-      const row = {
+      return {
         id,
         projectId: input.projectId,
         sourcePath,
@@ -74,10 +72,29 @@ export class MediaImportService {
         resolutionJson: null,
         createdAt: this.now()
       };
-
-      this.database.db.insert(mediaAssets).values(row).run();
-      return toSummary(row);
     });
+
+    const copiedPaths: string[] = [];
+    try {
+      for (const row of rows) {
+        fs.copyFileSync(row.sourcePath, row.workingCopyPath, fs.constants.COPYFILE_EXCL);
+        copiedPaths.push(row.workingCopyPath);
+      }
+
+      this.database.db.transaction((transaction) => {
+        for (const row of rows) {
+          transaction.insert(mediaAssets).values(row).run();
+        }
+      });
+    } catch (error) {
+      for (const copiedPath of copiedPaths) {
+        fs.rmSync(copiedPath, { force: true });
+      }
+
+      throw error;
+    }
+
+    return rows.map(toSummary);
   }
 
   listProjectAssets(projectId: string): MediaAssetSummary[] {
@@ -88,6 +105,36 @@ export class MediaImportService {
       .all()
       .map(toSummary);
   }
+
+  removeAsset(input: RemoveMediaAssetInput): void {
+    const project = this.projectService.getProject(input.projectId);
+    const workspacePaths = this.projectService.getWorkspacePaths(project.projectPath);
+    const row = this.database.db
+      .select()
+      .from(mediaAssets)
+      .where(and(eq(mediaAssets.id, input.assetId), eq(mediaAssets.projectId, input.projectId)))
+      .get();
+
+    if (!row) {
+      throw new Error("项目中不存在该素材");
+    }
+
+    const workingCopyPath = path.resolve(row.workingCopyPath);
+    if (
+      workingCopyPath === path.resolve(row.sourcePath) ||
+      !isPathInside(workspacePaths.mediaDir, workingCopyPath)
+    ) {
+      throw new Error("工作副本路径异常，已阻止删除");
+    }
+
+    fs.rmSync(workingCopyPath, { force: true });
+    this.database.db.delete(mediaAssets).where(eq(mediaAssets.id, row.id)).run();
+  }
+}
+
+function isPathInside(parentPath: string, childPath: string): boolean {
+  const relativePath = path.relative(path.resolve(parentPath), childPath);
+  return relativePath.length > 0 && !relativePath.startsWith("..") && !path.isAbsolute(relativePath);
 }
 
 function getFileType(extension: string): MediaFileType {

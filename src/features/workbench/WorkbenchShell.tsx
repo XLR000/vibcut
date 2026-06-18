@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   Bot,
   Captions,
@@ -13,6 +14,7 @@ import {
   Wand2
 } from "lucide-react";
 import { ImportDropzone } from "../import/ImportDropzone";
+import { useMediaStore } from "../import/mediaStore";
 import { AspectRatioSelector } from "../projects/AspectRatioSelector";
 import { ProjectStartScreen } from "../projects/ProjectStartScreen";
 import { useProjectStore } from "../projects/projectStore";
@@ -20,11 +22,11 @@ import { ProviderSetupPanel } from "../providers/ProviderSetupPanel";
 import { ProviderStatusCard } from "../providers/ProviderStatusCard";
 
 const navItems = [
-  { label: "Agent", icon: Bot, active: true },
-  { label: "素材", icon: FolderOpen, active: false },
-  { label: "Skills", icon: Sparkles, active: false },
-  { label: "导出", icon: Download, active: false },
-  { label: "设置", icon: Settings, active: false }
+  { label: "Agent", icon: Bot, active: true, title: "Agent（当前面板）" },
+  { label: "素材", icon: FolderOpen, active: false, title: "素材（暂未开放）" },
+  { label: "Skills", icon: Sparkles, active: false, title: "Skills（暂未开放）" },
+  { label: "导出", icon: Download, active: false, title: "导出（暂未开放）" },
+  { label: "设置", icon: Settings, active: false, title: "设置（暂未开放）" }
 ];
 
 const executionSteps = [
@@ -36,6 +38,18 @@ const executionSteps = [
 
 export function WorkbenchShell() {
   const currentProject = useProjectStore((state) => state.currentProject);
+  const currentProjectId = currentProject?.id;
+  const clearAssets = useMediaStore((state) => state.clearAssets);
+  const loadProjectAssets = useMediaStore((state) => state.loadProjectAssets);
+
+  useEffect(() => {
+    if (!currentProjectId) {
+      clearAssets();
+      return;
+    }
+
+    void loadProjectAssets(currentProjectId);
+  }, [clearAssets, currentProjectId, loadProjectAssets]);
 
   return (
     <main className="app-shell" aria-label="VibCut 工作台">
@@ -49,8 +63,9 @@ export function WorkbenchShell() {
             return (
               <button
                 className={item.active ? "rail-button is-active" : "rail-button"}
+                disabled
                 key={item.label}
-                title={item.label}
+                title={item.title}
                 type="button"
               >
                 <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
@@ -67,7 +82,7 @@ export function WorkbenchShell() {
             <p className="eyebrow">VibCut Agent</p>
             <h1>口播成片</h1>
           </div>
-          <button className="icon-button" title="折叠面板" type="button">
+          <button className="icon-button" disabled title="折叠面板（暂未开放）" type="button">
             <PanelLeftClose aria-hidden="true" size={18} />
             <span className="sr-only">折叠面板</span>
           </button>
@@ -122,12 +137,12 @@ export function WorkbenchShell() {
             <p>等待预览</p>
           </div>
           <div className="preview-controls">
-            <button className="icon-button" title="播放" type="button">
+            <button className="icon-button" disabled title="播放（暂未开放）" type="button">
               <Play aria-hidden="true" size={18} />
               <span className="sr-only">播放</span>
             </button>
             <time>00:00.0</time>
-            <button className="icon-button" title="适配预览" type="button">
+            <button className="icon-button" disabled title="适配预览（暂未开放）" type="button">
               <Maximize2 aria-hidden="true" size={18} />
               <span className="sr-only">适配预览</span>
             </button>
@@ -140,7 +155,7 @@ export function WorkbenchShell() {
               <p className="eyebrow">轻量时间线</p>
               <h2>结果轨 / 字幕轨</h2>
             </div>
-            <button className="icon-button" title="撤销" type="button">
+            <button className="icon-button" disabled title="撤销（暂未开放）" type="button">
               <Undo2 aria-hidden="true" size={18} />
               <span className="sr-only">撤销</span>
             </button>

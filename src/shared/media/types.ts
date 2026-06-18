@@ -18,6 +18,11 @@ export interface ImportMediaInput {
   filePaths: string[];
 }
 
+export interface RemoveMediaAssetInput {
+  projectId: string;
+  assetId: string;
+}
+
 export interface SelectImportFilesResult {
   filePaths: string[];
 }
