@@ -50,8 +50,52 @@ export const providerConfigs = sqliteTable("provider_configs", {
   updatedAt: integer("updated_at").notNull()
 });
 
+export const mediaTasks = sqliteTable("media_tasks", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mediaAssetId: text("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  taskType: text("task_type", {
+    enum: ["prepare-preview", "transcription"]
+  }).notNull(),
+  providerId: text("provider_id"),
+  status: text("status", {
+    enum: ["queued", "running", "succeeded", "failed", "cancelled"]
+  }).notNull(),
+  progress: integer("progress").notNull(),
+  message: text("message").notNull(),
+  errorMessage: text("error_message"),
+  resultId: text("result_id"),
+  resultPath: text("result_path"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
+export const transcripts = sqliteTable("transcripts", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mediaAssetId: text("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  sourceAssetId: text("source_asset_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+  language: text("language"),
+  confidence: integer("confidence"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
+export const transcriptSegments = sqliteTable("transcript_segments", {
+  id: text("id").primaryKey(),
+  transcriptId: text("transcript_id").notNull().references(() => transcripts.id, { onDelete: "cascade" }),
+  startMs: integer("start_ms").notNull(),
+  endMs: integer("end_ms").notNull(),
+  text: text("text").notNull(),
+  confidence: integer("confidence"),
+  position: integer("position").notNull()
+});
+
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 export type RecentProjectRow = typeof recentProjects.$inferSelect;
 export type MediaAssetRow = typeof mediaAssets.$inferSelect;
 export type ProviderConfigRow = typeof providerConfigs.$inferSelect;
+export type MediaTaskRow = typeof mediaTasks.$inferSelect;
+export type TranscriptRow = typeof transcripts.$inferSelect;
+export type TranscriptSegmentRow = typeof transcriptSegments.$inferSelect;

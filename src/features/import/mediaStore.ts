@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import { useProjectStore } from "../projects/projectStore";
+import { useTranscriptStore } from "../transcript/transcriptStore";
 import type { MediaAssetSummary } from "../../shared/media/types";
+import {
+  findSafeSubtitleForVideo,
+  findSafeVideoForSubtitle
+} from "./subtitleMatching";
 
 interface MediaState {
   assets: MediaAssetSummary[];
@@ -44,6 +49,12 @@ export const useMediaStore = create<MediaState>((set) => ({
       }
 
       set({ assets, status: "ready", errorMessage: null });
+      const video = assets.find((asset) => asset.fileType === "video");
+      if (video) {
+        await useTranscriptStore.getState().load(projectId, video.id);
+      } else {
+        useTranscriptStore.getState().clear();
+      }
     } catch (error) {
       if (
         requestId !== projectAssetsRequestId ||
@@ -104,6 +115,8 @@ export const useMediaStore = create<MediaState>((set) => ({
         status: "ready",
         errorMessage: null
       }));
+      const allAssets = useMediaStore.getState().assets;
+      await routeImportedAssets(project.id, importedAssets, allAssets);
     } catch (error) {
       if (projectId && useProjectStore.getState().currentProject?.id !== projectId) {
         return;
@@ -151,6 +164,48 @@ export const useMediaStore = create<MediaState>((set) => ({
 async function ensureCurrentProject() {
   const projectState = useProjectStore.getState();
   return projectState.currentProject ?? projectState.createProject();
+}
+
+async function routeImportedAssets(
+  projectId: string,
+  importedAssets: MediaAssetSummary[],
+  allAssets: MediaAssetSummary[]
+): Promise<void> {
+  const videos = allAssets.filter((asset) => asset.fileType === "video");
+  const subtitles = allAssets.filter((asset) => asset.fileType === "subtitle");
+  const importedVideos = importedAssets.filter((asset) => asset.fileType === "video");
+  const importedSubtitles = importedAssets.filter((asset) => asset.fileType === "subtitle");
+  const assignedVideoIds = new Set<string>();
+  const assignedSubtitleIds = new Set<string>();
+
+  for (const subtitle of importedSubtitles) {
+    const target = findSafeVideoForSubtitle(subtitle, videos, subtitles);
+    if (!target || assignedVideoIds.has(target.id)) continue;
+    await useTranscriptStore
+      .getState()
+      .createFromSubtitle(projectId, subtitle.id, target.id);
+    assignedVideoIds.add(target.id);
+    assignedSubtitleIds.add(subtitle.id);
+  }
+
+  for (const video of importedVideos) {
+    if (assignedVideoIds.has(video.id)) continue;
+    const subtitle = findSafeSubtitleForVideo(video, videos, subtitles);
+    if (subtitle && !assignedSubtitleIds.has(subtitle.id)) {
+      await useTranscriptStore
+        .getState()
+        .createFromSubtitle(projectId, subtitle.id, video.id);
+      assignedSubtitleIds.add(subtitle.id);
+      continue;
+    }
+    const transcript = await window.vibcut?.transcripts.get({
+      projectId,
+      mediaAssetId: video.id
+    });
+    if (!transcript) {
+      await useTranscriptStore.getState().startTranscription(projectId, video.id);
+    }
+  }
 }
 
 function getErrorMessage(error: unknown): string {

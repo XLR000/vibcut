@@ -12,6 +12,12 @@ export const removeMediaAssetInputSchema = z.object({
   assetId: z.string().min(1)
 });
 
+export const prepareMediaInputSchema = z.object({
+  projectId: z.string().min(1),
+  assetId: z.string().min(1),
+  force: z.boolean().optional()
+});
+
 export function isSupportedMediaExtension(extension: string): boolean {
   return supportedMediaExtensions.includes(extension.toLowerCase() as SupportedMediaExtension);
 }

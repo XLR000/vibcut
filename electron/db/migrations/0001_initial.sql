@@ -50,3 +50,55 @@ CREATE TABLE IF NOT EXISTS provider_configs (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_provider_configs_default
   ON provider_configs(is_default)
   WHERE is_default = 1;
+
+CREATE TABLE IF NOT EXISTS media_tasks (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  task_type TEXT NOT NULL,
+  provider_id TEXT,
+  status TEXT NOT NULL,
+  progress INTEGER NOT NULL,
+  message TEXT NOT NULL,
+  error_message TEXT,
+  result_id TEXT,
+  result_path TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_tasks_project_updated
+  ON media_tasks(project_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS transcripts (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  source_asset_id TEXT,
+  language TEXT,
+  confidence INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE,
+  FOREIGN KEY (source_asset_id) REFERENCES media_assets(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS transcript_segments (
+  id TEXT PRIMARY KEY NOT NULL,
+  transcript_id TEXT NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  confidence INTEGER,
+  position INTEGER NOT NULL,
+  FOREIGN KEY (transcript_id) REFERENCES transcripts(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_transcripts_project_id ON transcripts(project_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_transcripts_media_asset_id
+  ON transcripts(media_asset_id);
+CREATE INDEX IF NOT EXISTS idx_transcript_segments_transcript_id
+  ON transcript_segments(transcript_id, position);

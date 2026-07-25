@@ -1,0 +1,197 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useMediaStore } from "../import/mediaStore";
+import { useMediaTaskStore } from "../media-tasks/mediaTaskStore";
+import { useProjectStore } from "../projects/projectStore";
+import { LightTimeline } from "../timeline/LightTimeline";
+import { useTimelineStore } from "../timeline/timelineStore";
+import { VideoPreviewStage } from "./VideoPreviewStage";
+
+beforeEach(() => {
+  useProjectStore.setState({
+    currentProject: {
+      id: "project-preview",
+      name: "预览项目",
+      projectPath: "/tmp/project-preview",
+      settings: { targetAspectRatio: "16:9", cloudAiEnabled: true },
+      createdAt: 1,
+      updatedAt: 1
+    }
+  });
+  useMediaStore.setState({
+    assets: [
+      {
+        id: "asset-preview",
+        projectId: "project-preview",
+        sourcePath: "/tmp/preview.mp4",
+        workingCopyPath: "/tmp/project-preview/media/preview.mp4",
+        fileName: "preview.mp4",
+        fileType: "video",
+        mimeType: "video/mp4",
+        sizeBytes: 10,
+        durationMs: 60_000,
+        width: 1920,
+        height: 1080,
+        createdAt: 1
+      }
+    ],
+    status: "ready",
+    errorMessage: null
+  });
+  useMediaTaskStore.setState({
+    tasks: [],
+    projectId: "project-preview",
+    status: "ready",
+    errorMessage: null
+  });
+  useTimelineStore.setState({ currentTime: 0, duration: 0, isPlaying: false, zoom: 1 });
+  window.vibcut = {
+    getAppStatus: vi.fn(),
+    projects: {
+      create: vi.fn(),
+      open: vi.fn(),
+      listRecent: vi.fn(),
+      removeRecent: vi.fn(),
+      delete: vi.fn()
+    },
+    media: {
+      selectImportFiles: vi.fn(),
+      importFiles: vi.fn(),
+      listProjectAssets: vi.fn(),
+      removeAsset: vi.fn()
+    },
+    mediaTasks: {
+      start: vi.fn().mockResolvedValue({
+        id: "task-preview",
+        projectId: "project-preview",
+        assetId: "asset-preview",
+        type: "prepare-preview",
+        status: "running",
+        progress: 12,
+        message: "读取媒体信息",
+        errorMessage: null,
+        previewUrl: null,
+        createdAt: 1,
+        updatedAt: 1
+      }),
+      cancel: vi.fn(),
+      list: vi.fn(),
+      onUpdated: vi.fn().mockReturnValue(() => undefined)
+    },
+    transcripts: {
+      get: vi.fn(),
+      createFromSubtitle: vi.fn(),
+      updateSegment: vi.fn(),
+      start: vi.fn(),
+      cancel: vi.fn(),
+      listTasks: vi.fn(),
+      onTaskUpdated: vi.fn().mockReturnValue(() => undefined)
+    },
+    providers: {
+      list: vi.fn(),
+      saveDefault: vi.fn()
+    }
+  };
+});
+
+describe("VideoPreviewStage", () => {
+  it("syncs a timeline seek to the video playhead", async () => {
+    render(
+      <>
+        <VideoPreviewStage />
+        <LightTimeline />
+      </>
+    );
+    const region = screen.getByRole("region", { name: "视频预览" });
+    const video = region.querySelector("video");
+    expect(video).not.toBeNull();
+    Object.defineProperty(video, "duration", { configurable: true, value: 60 });
+    fireEvent.durationChange(video as HTMLVideoElement);
+
+    const lane = screen.getByRole("button", { name: "视频结果时间轴" });
+    vi.spyOn(lane, "getBoundingClientRect").mockReturnValue({
+      bottom: 10,
+      height: 10,
+      left: 0,
+      right: 100,
+      top: 0,
+      width: 100,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    });
+    fireEvent.click(lane, { clientX: 50 });
+
+    await waitFor(() => expect(useTimelineStore.getState().currentTime).toBe(30));
+    await waitFor(() => expect((video as HTMLVideoElement).currentTime).toBe(30));
+  });
+
+  it("shows a failed media task and lets the user retry it", async () => {
+    useMediaTaskStore.setState({
+      tasks: [
+        {
+          id: "failed-task",
+          projectId: "project-preview",
+          assetId: "asset-preview",
+          type: "prepare-preview",
+          status: "failed",
+          progress: 55,
+          message: "处理失败",
+          errorMessage: "代理视频生成失败",
+          previewUrl: null,
+          createdAt: 1,
+          updatedAt: 2
+        }
+      ],
+      projectId: "project-preview",
+      status: "ready",
+      errorMessage: "代理视频生成失败"
+    });
+
+    render(<VideoPreviewStage />);
+    expect(screen.getByText("代理视频生成失败")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+
+    await waitFor(() =>
+      expect(window.vibcut?.mediaTasks.start).toHaveBeenCalledWith({
+        projectId: "project-preview",
+        assetId: "asset-preview",
+        force: true
+      })
+    );
+  });
+
+  it("keeps the timeline playhead when switching to a generated preview", async () => {
+    useTimelineStore.setState({ currentTime: 1.5, duration: 3 });
+    const { rerender } = render(<VideoPreviewStage />);
+    const originalVideo = screen
+      .getByRole("region", { name: "视频预览" })
+      .querySelector("video") as HTMLVideoElement;
+    await waitFor(() => expect(originalVideo.currentTime).toBe(1.5));
+
+    useMediaTaskStore.setState({
+      tasks: [
+        {
+          id: "ready-task",
+          projectId: "project-preview",
+          assetId: "asset-preview",
+          type: "prepare-preview",
+          status: "succeeded",
+          progress: 100,
+          message: "预览已就绪",
+          errorMessage: null,
+          previewUrl: "vibcut-media://preview/asset-preview",
+          createdAt: 1,
+          updatedAt: 2
+        }
+      ]
+    });
+    rerender(<VideoPreviewStage />);
+
+    const previewVideo = screen
+      .getByRole("region", { name: "视频预览" })
+      .querySelector("video") as HTMLVideoElement;
+    await waitFor(() => expect(previewVideo.currentTime).toBe(1.5));
+  });
+});

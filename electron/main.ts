@@ -1,15 +1,33 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, net, protocol } from "electron";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { IPC_CHANNELS } from "../src/shared/ipc/channels";
 import { createAppDatabase, type AppDatabase } from "./db/client";
 import { registerMediaHandlers } from "./ipc/mediaHandlers";
+import { registerMediaTaskHandlers } from "./ipc/mediaTaskHandlers";
 import { registerProjectHandlers } from "./ipc/projectHandlers";
 import { registerProviderHandlers } from "./ipc/providerHandlers";
+import { registerTranscriptionHandlers } from "./ipc/transcriptionHandlers";
+import { FfmpegService } from "./services/ffmpegService";
 import { MediaImportService } from "./services/mediaImportService";
+import { MediaTaskQueue } from "./services/mediaTaskQueue";
+import { MediaTaskService } from "./services/mediaTaskService";
 import { ProjectService } from "./services/projectService";
 import { ProviderConfigService } from "./services/providerConfigService";
+import { TranscriptService } from "./services/transcriptService";
+import { LocalWhisperProvider } from "./services/transcription/localWhisperProvider";
+import { TransformersWhisperProvider } from "./services/transcription/transformersWhisperProvider";
+import { TranscriptionService } from "./services/transcription/transcriptionService";
+import { TranscriptionTaskQueue } from "./services/transcription/transcriptionTaskQueue";
 
 const isDev = !app.isPackaged;
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "vibcut-media",
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+  }
+]);
 
 let mainWindow: BrowserWindow | null = null;
 let projectService: ProjectService | null = null;
@@ -37,8 +55,17 @@ async function createMainWindow(): Promise<void> {
   });
 
   if (isDev) {
-    await mainWindow.loadURL(process.env.VIBCUT_DEV_SERVER_URL ?? "http://127.0.0.1:5173");
-    mainWindow.webContents.openDevTools({ mode: "detach" });
+    const devServerUrl = process.env.VIBCUT_DEV_SERVER_URL ?? "http://127.0.0.1:5173";
+    try {
+      await mainWindow.loadURL(devServerUrl);
+    } catch (error) {
+      console.warn("Initial renderer load failed, retrying once.", error);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await mainWindow.loadURL(devServerUrl);
+    }
+    if (process.env.VIBCUT_OPEN_DEVTOOLS === "1") {
+      mainWindow.webContents.openDevTools({ mode: "detach" });
+    }
     return;
   }
 
@@ -55,12 +82,68 @@ app.whenReady().then(async () => {
   const appDataDir = app.getPath("userData");
   database = createAppDatabase(path.join(appDataDir, "vibcut.sqlite"));
   projectService = new ProjectService({ appDataDir, database });
-  const mediaImportService = new MediaImportService({ database, projectService });
+  const ffmpegService = new FfmpegService();
+  const mediaImportService = new MediaImportService({
+    database,
+    projectService,
+    probeMedia: (filePath) => ffmpegService.probe(filePath)
+  });
+  const mediaTaskQueue = new MediaTaskQueue(database);
+  const mediaTaskService = new MediaTaskService(
+    mediaTaskQueue,
+    ffmpegService,
+    mediaImportService,
+    projectService
+  );
   const providerConfigService = new ProviderConfigService({ database });
+  const transcriptService = new TranscriptService(database);
+  const transcriptionTaskQueue = new TranscriptionTaskQueue(database);
+  const whisperRuntimeDir = path.join(appDataDir, "whisper");
+  const transcriptionService = new TranscriptionService(
+    transcriptionTaskQueue,
+    ffmpegService,
+    mediaImportService,
+    projectService,
+    transcriptService,
+    [
+      new LocalWhisperProvider({
+        executablePath:
+          process.env.VIBCUT_WHISPER_CLI ?? path.join(whisperRuntimeDir, "whisper-cli"),
+        modelPath:
+          process.env.VIBCUT_WHISPER_MODEL ?? path.join(whisperRuntimeDir, "ggml-tiny.bin"),
+        fallback: new TransformersWhisperProvider({
+          workerPath: path.join(__dirname, "workers", "transformersWhisperWorker.cjs"),
+          cacheDir: path.join(whisperRuntimeDir, "transformers-cache")
+        })
+      })
+    ]
+  );
 
   registerProjectHandlers(projectService);
   registerMediaHandlers(mediaImportService);
+  registerMediaTaskHandlers(mediaTaskService, mediaTaskQueue);
   registerProviderHandlers(providerConfigService);
+  registerTranscriptionHandlers(
+    transcriptService,
+    transcriptionService,
+    transcriptionTaskQueue
+  );
+  protocol.handle("vibcut-media", (request) => {
+    const url = new URL(request.url);
+    const assetId = decodeURIComponent(url.pathname.slice(1));
+    const filePath =
+      url.hostname === "asset"
+        ? mediaImportService.getAssetById(assetId)?.workingCopyPath
+        : url.hostname === "preview"
+          ? mediaTaskQueue.getPreviewPathForAsset(assetId)
+          : null;
+    if (!filePath) {
+      return new Response("Media not found", { status: 404 });
+    }
+    return net.fetch(pathToFileURL(filePath).toString(), {
+      headers: request.headers
+    });
+  });
   await createMainWindow();
 
   app.on("activate", async () => {

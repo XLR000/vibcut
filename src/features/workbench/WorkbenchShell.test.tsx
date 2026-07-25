@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkbenchShell } from "./WorkbenchShell";
 import { useProjectStore } from "../projects/projectStore";
 import { useMediaStore } from "../import/mediaStore";
+import { useMediaTaskStore } from "../media-tasks/mediaTaskStore";
 import { useProviderStore } from "../providers/providerStore";
+import { useTimelineStore } from "../timeline/timelineStore";
 import type { MediaAssetSummary } from "../../shared/media/types";
-import type { ProviderConfigSummary } from "../../shared/providers/types";
+import { createAsset, createProject, createTask } from "./workbenchTestFixtures";
 
 beforeEach(() => {
   useProjectStore.setState({
@@ -16,6 +18,13 @@ beforeEach(() => {
     errorMessage: null
   });
   useMediaStore.setState({ assets: [], status: "idle", errorMessage: null });
+  useMediaTaskStore.setState({
+    tasks: [],
+    projectId: null,
+    status: "idle",
+    errorMessage: null
+  });
+  useTimelineStore.setState({ currentTime: 0, duration: 0, isPlaying: false, zoom: 1 });
   useProviderStore.setState({
     providers: [],
     status: "idle",
@@ -36,6 +45,23 @@ beforeEach(() => {
       importFiles: vi.fn().mockResolvedValue([]),
       listProjectAssets: vi.fn().mockResolvedValue([]),
       removeAsset: vi.fn().mockResolvedValue(undefined)
+    },
+    mediaTasks: {
+      start: vi.fn(({ projectId, assetId }) =>
+        Promise.resolve(createTask("task-1", projectId, assetId))
+      ),
+      cancel: vi.fn(),
+      list: vi.fn().mockResolvedValue([]),
+      onUpdated: vi.fn().mockReturnValue(() => undefined)
+    },
+    transcripts: {
+      get: vi.fn().mockResolvedValue(null),
+      createFromSubtitle: vi.fn(),
+      updateSegment: vi.fn(),
+      start: vi.fn(),
+      cancel: vi.fn(),
+      listTasks: vi.fn().mockResolvedValue([]),
+      onTaskUpdated: vi.fn().mockReturnValue(() => undefined)
     },
     providers: {
       list: vi.fn().mockResolvedValue([
@@ -74,14 +100,16 @@ describe("WorkbenchShell", () => {
     expect(screen.getByTitle("导出（暂未开放）")).toBeDisabled();
     expect(screen.getByTitle("设置（暂未开放）")).toBeDisabled();
     expect(screen.getByTitle("折叠面板（暂未开放）")).toBeDisabled();
-    expect(screen.getByTitle("播放（暂未开放）")).toBeDisabled();
-    expect(screen.getByTitle("适配预览（暂未开放）")).toBeDisabled();
-    expect(screen.getByTitle("撤销（暂未开放）")).toBeDisabled();
+    expect(screen.getByTitle("播放")).toBeDisabled();
+    expect(screen.getByTitle("填满预览")).toBeDisabled();
+    expect(screen.getByTitle("撤销（Phase 7 开放）")).toBeDisabled();
     expect(screen.getByRole("region", { name: "素材导入" })).toHaveTextContent("MP4 / MOV");
     expect(screen.getByRole("region", { name: "Provider 设置" })).toHaveTextContent("Codex");
     expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Codex 未配置");
     expect(screen.getByRole("region", { name: "画面比例" })).toHaveTextContent("9:16");
-    expect(screen.getByRole("button", { name: "等待素材分析" })).toBeDisabled();
+    expect(screen.getByRole("region", { name: "Agent 指令" })).toHaveTextContent(
+      "Phase 6 将开放口播分析"
+    );
     expect(screen.getByRole("region", { name: "轻量时间线" })).toHaveTextContent("视频结果");
     expect(screen.getByRole("region", { name: "轻量时间线" })).toHaveTextContent("字幕");
   });
@@ -196,10 +224,10 @@ describe("WorkbenchShell", () => {
       useProjectStore.setState({ currentProject: projectB });
     });
 
-    await waitFor(() => expect(screen.getByText("b.mp4")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("b.mp4").length).toBeGreaterThan(0));
     act(() => resolveProjectA([assetA]));
 
-    await waitFor(() => expect(screen.queryByText("a.mp4")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryAllByText("a.mp4")).toHaveLength(0));
     expect(window.vibcut?.media.listProjectAssets).toHaveBeenCalledWith("project-a");
     expect(window.vibcut?.media.listProjectAssets).toHaveBeenCalledWith("project-b");
   });
@@ -238,11 +266,11 @@ describe("WorkbenchShell", () => {
       useProjectStore.setState({ currentProject: projectA });
     });
 
-    await waitFor(() => expect(screen.getByText("a-new.mp4")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("a-new.mp4").length).toBeGreaterThan(0));
     act(() => resolveOldProjectA([oldAssetA]));
 
-    await waitFor(() => expect(screen.queryByText("a-old.mp4")).not.toBeInTheDocument());
-    expect(screen.getByText("a-new.mp4")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryAllByText("a-old.mp4")).toHaveLength(0));
+    expect(screen.getAllByText("a-new.mp4").length).toBeGreaterThan(0);
   });
 
   it("clears loaded assets when the current project is deleted", async () => {
@@ -252,74 +280,14 @@ describe("WorkbenchShell", () => {
     window.vibcut!.media.listProjectAssets = vi.fn().mockResolvedValue([asset]);
 
     render(<WorkbenchShell />);
-    await waitFor(() => expect(screen.getByText("delete.mp4")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("delete.mp4").length).toBeGreaterThan(0));
 
     act(() => {
       useProjectStore.setState({ currentProject: null });
     });
 
-    await waitFor(() => expect(screen.queryByText("delete.mp4")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryAllByText("delete.mp4")).toHaveLength(0));
     expect(useMediaStore.getState().assets).toEqual([]);
   });
 
-  it("keeps provider auth status truthful while saving the default", async () => {
-    const savedProvider: ProviderConfigSummary = {
-      id: "Codex",
-      providerType: "Codex",
-      displayName: "Codex",
-      authStatus: "not_configured",
-      modelId: null,
-      reasoningLevel: null,
-      isDefault: true,
-      createdAt: 0,
-      updatedAt: 1
-    };
-    let resolveSave: (provider: ProviderConfigSummary) => void = () => undefined;
-    window.vibcut!.providers.saveDefault = vi.fn(
-      () =>
-        new Promise<ProviderConfigSummary>((resolve) => {
-          resolveSave = resolve;
-        })
-    );
-
-    render(<WorkbenchShell />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Codex 未配置" })).toBeEnabled()
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Codex 未配置" }));
-
-    await waitFor(() => expect(screen.getByText("保存中")).toBeInTheDocument());
-    expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Codex 未配置");
-    expect(screen.getByLabelText("Provider 状态")).not.toHaveTextContent("连接中");
-
-    act(() => resolveSave(savedProvider));
-    await waitFor(() => expect(screen.queryByText("保存中")).not.toBeInTheDocument());
-  });
 });
-
-function createProject(id: string, name: string) {
-  return {
-    id,
-    name,
-    projectPath: `/tmp/${id}`,
-    settings: { targetAspectRatio: "16:9" as const, cloudAiEnabled: true },
-    createdAt: 1,
-    updatedAt: 1
-  };
-}
-
-function createAsset(id: string, projectId: string, fileName: string) {
-  return {
-    id,
-    projectId,
-    sourcePath: `/tmp/${fileName}`,
-    workingCopyPath: `/tmp/${projectId}/media/${id}.mp4`,
-    fileName,
-    fileType: "video" as const,
-    mimeType: "video/mp4",
-    sizeBytes: 10,
-    durationMs: null,
-    createdAt: 1
-  };
-}

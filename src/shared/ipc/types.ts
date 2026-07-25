@@ -6,10 +6,21 @@ import type {
 import type {
   ImportMediaInput,
   MediaAssetSummary,
+  MediaTaskSummary,
+  PrepareMediaInput,
   RemoveMediaAssetInput,
   SelectImportFilesResult
 } from "../media/types";
 import type { ProviderConfigSummary, SaveProviderConfigInput } from "../providers/types";
+import type {
+  CreateTranscriptFromSubtitleInput,
+  GetTranscriptInput,
+  TranscriptSegmentSummary,
+  TranscriptSummary,
+  TranscriptionTaskSummary,
+  StartTranscriptionInput,
+  UpdateTranscriptSegmentInput
+} from "../transcripts/types";
 
 export interface AppStatus {
   name: string;
@@ -32,14 +43,33 @@ export interface MediaApi {
   removeAsset: (input: RemoveMediaAssetInput) => Promise<void>;
 }
 
+export interface MediaTaskApi {
+  start: (input: PrepareMediaInput) => Promise<MediaTaskSummary>;
+  cancel: (taskId: string) => Promise<MediaTaskSummary>;
+  list: (projectId: string) => Promise<MediaTaskSummary[]>;
+  onUpdated: (callback: (task: MediaTaskSummary) => void) => () => void;
+}
+
 export interface ProviderApi {
   list: () => Promise<ProviderConfigSummary[]>;
   saveDefault: (input: SaveProviderConfigInput) => Promise<ProviderConfigSummary>;
+}
+
+export interface TranscriptApi {
+  get: (input: GetTranscriptInput) => Promise<TranscriptSummary | null>;
+  createFromSubtitle: (input: CreateTranscriptFromSubtitleInput) => Promise<TranscriptSummary>;
+  updateSegment: (input: UpdateTranscriptSegmentInput) => Promise<TranscriptSegmentSummary>;
+  start: (input: StartTranscriptionInput) => Promise<TranscriptionTaskSummary>;
+  cancel: (taskId: string) => Promise<TranscriptionTaskSummary>;
+  listTasks: (projectId: string) => Promise<TranscriptionTaskSummary[]>;
+  onTaskUpdated: (callback: (task: TranscriptionTaskSummary) => void) => () => void;
 }
 
 export interface VibCutApi {
   getAppStatus: () => Promise<AppStatus>;
   projects: ProjectApi;
   media: MediaApi;
+  mediaTasks: MediaTaskApi;
+  transcripts: TranscriptApi;
   providers: ProviderApi;
 }

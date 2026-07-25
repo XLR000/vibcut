@@ -8,6 +8,17 @@
   border-bottom: 1px solid var(--color-line);
 }
 
+.timeline-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.timeline-tools input {
+  width: 104px;
+  accent-color: var(--color-primary);
+}
+
 .time-ruler {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -37,6 +48,13 @@
   min-width: 0;
   padding: 0 var(--space-md);
   background: rgba(255, 255, 255, 0.025);
+  border: 0;
+  color: inherit;
+  text-align: left;
+}
+
+.track-lane:disabled {
+  cursor: default;
 }
 
 .subtitle-lane {
@@ -45,9 +63,24 @@
 
 .playhead {
   position: absolute;
-  inset: 0 auto 0 26px;
+  inset: 0 auto 0 0;
   width: 2px;
   background: var(--color-primary-strong);
+}
+
+.result-clip {
+  display: inline-flex;
+  align-items: center;
+  width: min(100%, 520px);
+  min-height: 34px;
+  overflow: hidden;
+  border: 1px solid rgba(243, 178, 77, 0.42);
+  border-radius: 6px;
+  padding: 0 12px;
+  background: rgba(243, 178, 77, 0.1);
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .empty-clip {

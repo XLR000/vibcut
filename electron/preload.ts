@@ -20,6 +20,33 @@ const vibcutApi = {
       ipcRenderer.invoke(IPC_CHANNELS.MEDIA_LIST_PROJECT, projectId),
     removeAsset: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_REMOVE_ASSET, input)
   },
+  mediaTasks: {
+    start: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_TASK_START, input),
+    cancel: (taskId: string) => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_TASK_CANCEL, taskId),
+    list: (projectId: string) => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_TASK_LIST, projectId),
+    onUpdated: (callback: (task: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, task: unknown) => callback(task);
+      ipcRenderer.on(IPC_CHANNELS.MEDIA_TASK_UPDATED, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.MEDIA_TASK_UPDATED, listener);
+    }
+  },
+  transcripts: {
+    get: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPT_GET, input),
+    createFromSubtitle: (input: unknown) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPT_CREATE_FROM_SUBTITLE, input),
+    updateSegment: (input: unknown) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPT_UPDATE_SEGMENT, input),
+    start: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPTION_TASK_START, input),
+    cancel: (taskId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPTION_TASK_CANCEL, taskId),
+    listTasks: (projectId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPTION_TASK_LIST, projectId),
+    onTaskUpdated: (callback: (task: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, task: unknown) => callback(task);
+      ipcRenderer.on(IPC_CHANNELS.TRANSCRIPTION_TASK_UPDATED, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.TRANSCRIPTION_TASK_UPDATED, listener);
+    }
+  },
   providers: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_LIST),
     saveDefault: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_SAVE_DEFAULT, input)

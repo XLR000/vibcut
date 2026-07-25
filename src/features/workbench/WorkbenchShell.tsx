@@ -1,25 +1,30 @@
 import { useEffect } from "react";
 import {
   Bot,
-  Captions,
   Download,
-  Film,
   FolderOpen,
-  Maximize2,
   PanelLeftClose,
-  Play,
   Settings,
-  Sparkles,
-  Undo2,
-  Wand2
+  Sparkles
 } from "lucide-react";
 import { ImportDropzone } from "../import/ImportDropzone";
 import { useMediaStore } from "../import/mediaStore";
+import {
+  subscribeToMediaTasks,
+  useMediaTaskStore
+} from "../media-tasks/mediaTaskStore";
+import { VideoPreviewStage } from "../preview/VideoPreviewStage";
 import { AspectRatioSelector } from "../projects/AspectRatioSelector";
 import { ProjectStartScreen } from "../projects/ProjectStartScreen";
 import { useProjectStore } from "../projects/projectStore";
 import { ProviderSetupPanel } from "../providers/ProviderSetupPanel";
 import { ProviderStatusCard } from "../providers/ProviderStatusCard";
+import { LightTimeline } from "../timeline/LightTimeline";
+import { TranscriptPanel } from "../transcript/TranscriptPanel";
+import {
+  subscribeToTranscriptionTasks,
+  useTranscriptStore
+} from "../transcript/transcriptStore";
 
 const navItems = [
   { label: "Agent", icon: Bot, active: true, title: "Agent（当前面板）" },
@@ -41,15 +46,24 @@ export function WorkbenchShell() {
   const currentProjectId = currentProject?.id;
   const clearAssets = useMediaStore((state) => state.clearAssets);
   const loadProjectAssets = useMediaStore((state) => state.loadProjectAssets);
+  const clearTasks = useMediaTaskStore((state) => state.clear);
+  const loadTasks = useMediaTaskStore((state) => state.load);
+  const clearTranscript = useTranscriptStore((state) => state.clear);
+
+  useEffect(() => subscribeToMediaTasks(), []);
+  useEffect(() => subscribeToTranscriptionTasks(), []);
 
   useEffect(() => {
     if (!currentProjectId) {
       clearAssets();
+      clearTasks();
+      clearTranscript();
       return;
     }
 
     void loadProjectAssets(currentProjectId);
-  }, [clearAssets, currentProjectId, loadProjectAssets]);
+    void loadTasks(currentProjectId);
+  }, [clearAssets, clearTasks, clearTranscript, currentProjectId, loadProjectAssets, loadTasks]);
 
   return (
     <main className="app-shell" aria-label="VibCut 工作台">
@@ -91,22 +105,15 @@ export function WorkbenchShell() {
         <ProjectStartScreen />
 
         <ImportDropzone />
+        <TranscriptPanel />
 
         <AspectRatioSelector />
 
         <ProviderSetupPanel />
 
         <section className="agent-input" aria-label="Agent 指令">
-          <label htmlFor="agent-command">剪辑目标</label>
-          <textarea
-            id="agent-command"
-            placeholder="节奏紧一点，去掉停顿和重复表达"
-            rows={4}
-          />
-          <button className="primary-button" disabled title="Phase 4 接入分析流程" type="button">
-            <Wand2 aria-hidden="true" size={17} />
-            等待素材分析
-          </button>
+          <p className="eyebrow">剪辑建议</p>
+          <p>字幕稿完成后，Phase 6 将开放口播分析和剪辑目标输入。</p>
         </section>
 
         <section className="execution-tree" aria-label="执行流">
@@ -131,66 +138,8 @@ export function WorkbenchShell() {
           <ProviderStatusCard />
         </header>
 
-        <section className="preview-stage" aria-label="视频预览">
-          <div className="safe-frame">
-            <Film aria-hidden="true" size={36} />
-            <p>等待预览</p>
-          </div>
-          <div className="preview-controls">
-            <button className="icon-button" disabled title="播放（暂未开放）" type="button">
-              <Play aria-hidden="true" size={18} />
-              <span className="sr-only">播放</span>
-            </button>
-            <time>00:00.0</time>
-            <button className="icon-button" disabled title="适配预览（暂未开放）" type="button">
-              <Maximize2 aria-hidden="true" size={18} />
-              <span className="sr-only">适配预览</span>
-            </button>
-          </div>
-        </section>
-
-        <section className="timeline" aria-label="轻量时间线">
-          <header className="timeline-header">
-            <div>
-              <p className="eyebrow">轻量时间线</p>
-              <h2>结果轨 / 字幕轨</h2>
-            </div>
-            <button className="icon-button" disabled title="撤销（暂未开放）" type="button">
-              <Undo2 aria-hidden="true" size={18} />
-              <span className="sr-only">撤销</span>
-            </button>
-          </header>
-
-          <div className="time-ruler" aria-hidden="true">
-            <span>00:00</span>
-            <span>01:00</span>
-            <span>02:00</span>
-            <span>03:00</span>
-            <span>04:00</span>
-            <span>05:00</span>
-          </div>
-
-          <div className="track-row">
-            <div className="track-label">
-              <Film aria-hidden="true" size={16} />
-              视频结果
-            </div>
-            <div className="track-lane">
-              <span className="playhead" />
-              <span className="empty-clip">等待剪辑结果</span>
-            </div>
-          </div>
-
-          <div className="track-row">
-            <div className="track-label">
-              <Captions aria-hidden="true" size={16} />
-              字幕
-            </div>
-            <div className="track-lane subtitle-lane">
-              <span className="empty-clip">等待字幕稿</span>
-            </div>
-          </div>
-        </section>
+        <VideoPreviewStage />
+        <LightTimeline />
       </section>
     </main>
   );

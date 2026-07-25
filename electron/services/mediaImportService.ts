@@ -9,6 +9,7 @@ import type {
   ImportMediaInput,
   MediaAssetSummary,
   MediaFileType,
+  MediaMetadata,
   RemoveMediaAssetInput
 } from "../../src/shared/media/types";
 import { ProjectService } from "./projectService";
@@ -25,6 +26,7 @@ export interface MediaImportServiceOptions {
   projectService: ProjectService;
   now?: () => number;
   idFactory?: () => string;
+  probeMedia?: (filePath: string) => Promise<MediaMetadata>;
 }
 
 export class MediaImportService {
@@ -32,18 +34,20 @@ export class MediaImportService {
   private readonly projectService: ProjectService;
   private readonly now: () => number;
   private readonly idFactory: () => string;
+  private readonly probeMedia: ((filePath: string) => Promise<MediaMetadata>) | null;
 
   constructor(options: MediaImportServiceOptions) {
     this.database = options.database;
     this.projectService = options.projectService;
     this.now = options.now ?? Date.now;
     this.idFactory = options.idFactory ?? randomUUID;
+    this.probeMedia = options.probeMedia ?? null;
   }
 
-  importFiles(input: ImportMediaInput): MediaAssetSummary[] {
+  async importFiles(input: ImportMediaInput): Promise<MediaAssetSummary[]> {
     const project = this.projectService.getProject(input.projectId);
     const workspacePaths = this.projectService.getWorkspacePaths(project.projectPath);
-    const rows = input.filePaths.map((filePath): MediaAssetRow => {
+    const candidates = input.filePaths.map((filePath) => {
       const sourcePath = path.resolve(filePath);
       const stats = fs.statSync(sourcePath);
 
@@ -67,9 +71,50 @@ export class MediaImportService {
         fileName,
         fileType: getFileType(extension),
         mimeType: MIME_TYPES[extension] ?? "application/octet-stream",
-        sizeBytes: stats.size,
-        durationMs: null,
-        resolutionJson: null,
+        sizeBytes: stats.size
+      };
+    });
+    const metadata = await Promise.all(
+      candidates.map((candidate) =>
+        candidate.fileType === "video" && this.probeMedia
+          ? this.probeMedia(candidate.sourcePath)
+          : Promise.resolve<MediaMetadata | null>(null)
+      )
+    );
+    const existingDurationMs = this.database.db
+      .select({ durationMs: mediaAssets.durationMs })
+      .from(mediaAssets)
+      .where(
+        and(
+          eq(mediaAssets.projectId, input.projectId),
+          eq(mediaAssets.fileType, "video")
+        )
+      )
+      .all()
+      .reduce((total, item) => total + (item.durationMs ?? 0), 0);
+    const importedDurationMs = metadata.reduce(
+      (total, item) => total + (item?.durationMs ?? 0),
+      0
+    );
+    if (existingDurationMs + importedDurationMs > 30 * 60 * 1_000) {
+      throw new Error("视频总时长超过 30 分钟，请拆分后导入");
+    }
+    const rows = candidates.map((candidate, index): MediaAssetRow => {
+      const itemMetadata = metadata[index];
+      return {
+        id: candidate.id,
+        projectId: candidate.projectId,
+        sourcePath: candidate.sourcePath,
+        workingCopyPath: candidate.workingCopyPath,
+        fileName: candidate.fileName,
+        fileType: candidate.fileType,
+        mimeType: candidate.mimeType,
+        sizeBytes: candidate.sizeBytes,
+        durationMs: itemMetadata?.durationMs ?? null,
+        resolutionJson:
+          itemMetadata?.width && itemMetadata.height
+            ? JSON.stringify({ width: itemMetadata.width, height: itemMetadata.height })
+            : null,
         createdAt: this.now()
       };
     });
@@ -104,6 +149,27 @@ export class MediaImportService {
       .where(eq(mediaAssets.projectId, projectId))
       .all()
       .map(toSummary);
+  }
+
+  getAsset(input: RemoveMediaAssetInput): MediaAssetSummary {
+    const row = this.database.db
+      .select()
+      .from(mediaAssets)
+      .where(and(eq(mediaAssets.id, input.assetId), eq(mediaAssets.projectId, input.projectId)))
+      .get();
+    if (!row) {
+      throw new Error("项目中不存在该素材");
+    }
+    return toSummary(row);
+  }
+
+  getAssetById(assetId: string): MediaAssetSummary | null {
+    const row = this.database.db
+      .select()
+      .from(mediaAssets)
+      .where(eq(mediaAssets.id, assetId))
+      .get();
+    return row ? toSummary(row) : null;
   }
 
   removeAsset(input: RemoveMediaAssetInput): void {
@@ -142,6 +208,7 @@ function getFileType(extension: string): MediaFileType {
 }
 
 function toSummary(row: MediaAssetRow): MediaAssetSummary {
+  const resolution = parseResolution(row.resolutionJson);
   return {
     id: row.id,
     projectId: row.projectId,
@@ -152,6 +219,19 @@ function toSummary(row: MediaAssetRow): MediaAssetSummary {
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
     durationMs: row.durationMs,
+    width: resolution?.width ?? null,
+    height: resolution?.height ?? null,
     createdAt: row.createdAt
   };
+}
+
+function parseResolution(value: string | null): { width: number; height: number } | null {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = JSON.parse(value) as { width?: unknown; height?: unknown };
+  return typeof parsed.width === "number" && typeof parsed.height === "number"
+    ? { width: parsed.width, height: parsed.height }
+    : null;
 }

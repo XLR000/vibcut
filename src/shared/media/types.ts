@@ -10,7 +10,15 @@ export interface MediaAssetSummary {
   mimeType: string;
   sizeBytes: number;
   durationMs: number | null;
+  width: number | null;
+  height: number | null;
   createdAt: number;
+}
+
+export interface MediaMetadata {
+  durationMs: number;
+  width: number | null;
+  height: number | null;
 }
 
 export interface ImportMediaInput {
@@ -25,4 +33,26 @@ export interface RemoveMediaAssetInput {
 
 export interface SelectImportFilesResult {
   filePaths: string[];
+}
+
+export type MediaTaskStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+
+export interface PrepareMediaInput {
+  projectId: string;
+  assetId: string;
+  force?: boolean;
+}
+
+export interface MediaTaskSummary {
+  id: string;
+  projectId: string;
+  assetId: string;
+  type: "prepare-preview";
+  status: MediaTaskStatus;
+  progress: number;
+  message: string;
+  errorMessage: string | null;
+  previewUrl: string | null;
+  createdAt: number;
+  updatedAt: number;
 }
