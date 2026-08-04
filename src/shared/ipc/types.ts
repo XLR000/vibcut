@@ -30,6 +30,14 @@ import type {
   StartAgentRunInput,
   UpdateSuggestionInput
 } from "../agent/types";
+import type {
+  AdjustClipBoundaryInput,
+  ApplySuggestionsInput,
+  DeleteTimelineClipInput,
+  GetTimelineInput,
+  TimelineHistoryInput,
+  TimelineSummary
+} from "../timeline/types";
 
 export interface AppStatus {
   name: string;
@@ -84,6 +92,16 @@ export interface AgentApi {
   onUpdated: (callback: (snapshot: AgentStateSnapshot) => void) => () => void;
 }
 
+export interface TimelineApi {
+  getState: (input: GetTimelineInput) => Promise<TimelineSummary | null>;
+  apply: (input: ApplySuggestionsInput) => Promise<TimelineSummary>;
+  cancelApply: (input: GetTimelineInput) => Promise<boolean>;
+  adjustBoundary: (input: AdjustClipBoundaryInput) => Promise<TimelineSummary>;
+  deleteClip: (input: DeleteTimelineClipInput) => Promise<TimelineSummary>;
+  undo: (input: TimelineHistoryInput) => Promise<TimelineSummary>;
+  redo: (input: TimelineHistoryInput) => Promise<TimelineSummary>;
+}
+
 export interface VibCutApi {
   getAppStatus: () => Promise<AppStatus>;
   projects: ProjectApi;
@@ -91,5 +109,6 @@ export interface VibCutApi {
   mediaTasks: MediaTaskApi;
   transcripts: TranscriptApi;
   agent?: AgentApi;
+  timeline?: TimelineApi;
   providers: ProviderApi;
 }

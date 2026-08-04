@@ -8,6 +8,7 @@ import type {
 import { formatTime } from "../../shared/time/formatTime";
 import { useAgentStore } from "../agent/agentStore";
 import { useTimelineStore } from "../timeline/timelineStore";
+import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 
 const FILTERS: Array<{ value: "all" | SuggestionRiskLevel; label: string }> = [
   { value: "all", label: "全部" },
@@ -21,14 +22,21 @@ export function SuggestionList() {
   const {
     acceptLowRisk,
     deleteSuggestion,
-    errorMessage,
+    errorMessage: agentError,
     mediaAssetId,
     projectId,
     run,
     suggestions,
     updateSuggestion
   } = useAgentStore();
+  const {
+    apply,
+    cancelApply,
+    errorMessage: timelineError,
+    status: timelineStatus
+  } = useTimelineEditorStore();
   const requestPlayback = useTimelineStore((state) => state.requestPlayback);
+  const timelineBusy = timelineStatus === "applying" || timelineStatus === "saving";
   const pendingCount = suggestions.filter((item) => item.status === "pending").length;
   const visibleSuggestions = useMemo(
     () => filter === "all" ? suggestions : suggestions.filter((item) => item.riskLevel === filter),
@@ -70,8 +78,30 @@ export function SuggestionList() {
           >
             全部接受低风险
           </button>
-          <button className="primary-button" disabled title="Phase 7 开放" type="button">
-            应用到时间线
+          {timelineStatus === "applying" ? (
+            <button className="secondary-button" onClick={() => void cancelApply()} type="button">
+              取消应用
+            </button>
+          ) : null}
+          <button
+            className="primary-button"
+            disabled={!projectId || !mediaAssetId || timelineBusy}
+            onClick={() => {
+              if (!projectId || !mediaAssetId) return;
+              const selectedIds = suggestions.filter((item) => item.selected).map((item) => item.id);
+              if (
+                selectedIds.length === 0 &&
+                !window.confirm("当前未选择剪辑建议，仍要生成未删减的时间线吗？")
+              ) return;
+              void apply(projectId, mediaAssetId, selectedIds);
+            }}
+            type="button"
+          >
+            {timelineStatus === "applying"
+              ? "应用中"
+              : timelineStatus === "saving"
+                ? "保存中"
+                : "应用到时间线"}
           </button>
         </div>
       </header>
@@ -102,7 +132,9 @@ export function SuggestionList() {
           </p>
         ) : null}
       </div>
-      {errorMessage ? <p className="agent-error">{errorMessage}</p> : null}
+      {agentError || timelineError ? (
+        <p className="agent-error">{agentError ?? timelineError}</p>
+      ) : null}
     </section>
   );
 }

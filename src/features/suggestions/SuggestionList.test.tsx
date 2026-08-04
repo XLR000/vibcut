@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClipSuggestionSummary } from "../../shared/agent/types";
 import type { VibCutApi } from "../../shared/ipc/types";
 import { useAgentStore } from "../agent/agentStore";
 import { useTimelineStore } from "../timeline/timelineStore";
+import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 import { SuggestionList } from "./SuggestionList";
 
 const lowRisk = suggestion("low-1", "low", true, "停顿 1.0 秒");
@@ -23,9 +24,20 @@ beforeEach(() => {
     duration: 10,
     isPlaying: false,
     playbackRequestId: 0,
+    togglePlaybackRequestId: 0,
     playbackStartTime: null,
     playbackEndTime: null,
     zoom: 1
+  });
+  useTimelineEditorStore.setState({
+    projectId: "project-1",
+    mediaAssetId: "video-1",
+    timeline: null,
+    selectedClipId: null,
+    snappingEnabled: true,
+    status: "ready",
+    errorMessage: null,
+    scopeMessage: null
   });
   window.vibcut = {
     agent: {
@@ -40,9 +52,21 @@ beforeEach(() => {
       deleteSuggestion: vi.fn().mockResolvedValue(undefined),
       acceptLowRisk: vi.fn().mockResolvedValue([{ ...lowRisk, status: "accepted" }, highRisk]),
       onUpdated: vi.fn().mockReturnValue(() => undefined)
+    },
+    timeline: {
+      getState: vi.fn(),
+      apply: vi.fn().mockResolvedValue(timeline()),
+      cancelApply: vi.fn().mockResolvedValue(true),
+      adjustBoundary: vi.fn(),
+      deleteClip: vi.fn(),
+      undo: vi.fn(),
+      redo: vi.fn()
     }
   } as unknown as VibCutApi;
+  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("SuggestionList", () => {
   it("shows risk labels and plays the selected fragment", () => {
@@ -111,7 +135,56 @@ describe("SuggestionList", () => {
       screen.getByRole("heading", { name: "2 条建议已复核" })
     ).toBeInTheDocument());
   });
+
+  it("applies only selected suggestions to the timeline", async () => {
+    render(<SuggestionList />);
+
+    fireEvent.click(screen.getByRole("button", { name: "应用到时间线" }));
+
+    await waitFor(() => expect(window.vibcut?.timeline?.apply).toHaveBeenCalledWith({
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      selectedSuggestionIds: ["low-1"]
+    }));
+  });
+
+  it("asks for confirmation before applying an uncut timeline", async () => {
+    useAgentStore.setState({ suggestions: [
+      { ...lowRisk, selected: false },
+      { ...highRisk, selected: false }
+    ] });
+    vi.mocked(window.confirm).mockReturnValue(false);
+    render(<SuggestionList />);
+
+    fireEvent.click(screen.getByRole("button", { name: "应用到时间线" }));
+    expect(window.confirm).toHaveBeenCalled();
+    expect(window.vibcut?.timeline?.apply).not.toHaveBeenCalled();
+
+    vi.mocked(window.confirm).mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "应用到时间线" }));
+    await waitFor(() => expect(window.vibcut?.timeline?.apply).toHaveBeenCalledWith({
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      selectedSuggestionIds: []
+    }));
+  });
 });
+
+function timeline() {
+  return {
+    id: "timeline-1",
+    projectId: "project-1",
+    mediaAssetId: "video-1",
+    sourceDurationMs: 10_000,
+    outputDurationMs: 9_000,
+    currentVersionId: "version-1",
+    clips: [],
+    subtitles: [],
+    canUndo: false,
+    canRedo: false,
+    updatedAt: 1
+  };
+}
 
 function suggestion(
   id: string,

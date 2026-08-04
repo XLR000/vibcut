@@ -167,7 +167,7 @@
 
 .workspace {
   display: grid;
-  grid-template-rows: 72px minmax(160px, 1fr) 180px 220px;
+  grid-template-rows: 72px minmax(160px, 1fr) 180px 260px;
   min-width: 0;
   min-height: 0;
   overflow: hidden;

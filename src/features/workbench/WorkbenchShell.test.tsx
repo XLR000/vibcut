@@ -24,7 +24,12 @@ beforeEach(() => {
     status: "idle",
     errorMessage: null
   });
-  useTimelineStore.setState({ currentTime: 0, duration: 0, isPlaying: false, zoom: 1 });
+  useTimelineStore.setState({ currentTime: 0, duration: 0, isPlaying: false,
+    playbackRequestId: 0,
+    togglePlaybackRequestId: 0,
+    playbackStartTime: null,
+    playbackEndTime: null,
+    zoom: 1 });
   useProviderStore.setState({
     providers: [],
     status: "idle",
@@ -102,7 +107,7 @@ describe("WorkbenchShell", () => {
     expect(screen.getByTitle("折叠面板（暂未开放）")).toBeDisabled();
     expect(screen.getByTitle("播放")).toBeDisabled();
     expect(screen.getByTitle("填满预览")).toBeDisabled();
-    expect(screen.getByTitle("撤销（Phase 7 开放）")).toBeDisabled();
+    expect(screen.getByTitle("撤销")).toBeDisabled();
     expect(screen.getByRole("region", { name: "素材导入" })).toHaveTextContent("MP4 / MOV");
     expect(screen.getByRole("region", { name: "Provider 设置" })).toHaveTextContent("Codex");
     expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Codex 未配置");

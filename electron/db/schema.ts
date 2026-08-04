@@ -164,6 +164,41 @@ export const clipSuggestions = sqliteTable("clip_suggestions", {
   updatedAt: integer("updated_at").notNull()
 });
 
+export const timelines = sqliteTable("timelines", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mediaAssetId: text("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  sourceDurationMs: integer("source_duration_ms").notNull(),
+  currentVersionId: text("current_version_id"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
+export const timelineClips = sqliteTable("timeline_clips", {
+  id: text("id").primaryKey(),
+  timelineId: text("timeline_id").notNull().references(() => timelines.id, { onDelete: "cascade" }),
+  sourceAssetId: text("source_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  sourceStartMs: integer("source_start_ms").notNull(),
+  sourceEndMs: integer("source_end_ms").notNull(),
+  outputStartMs: integer("output_start_ms").notNull(),
+  outputEndMs: integer("output_end_ms").notNull(),
+  position: integer("position").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
+export const editVersions = sqliteTable("edit_versions", {
+  id: text("id").primaryKey(),
+  timelineId: text("timeline_id").notNull().references(() => timelines.id, { onDelete: "cascade" }),
+  sequence: integer("sequence").notNull(),
+  operation: text("operation", {
+    enum: ["initial_state", "apply_suggestions", "adjust_boundary", "delete_clip"]
+  }).notNull(),
+  snapshotJson: text("snapshot_json").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 export type RecentProjectRow = typeof recentProjects.$inferSelect;
@@ -176,3 +211,6 @@ export type AgentRunRow = typeof agentRuns.$inferSelect;
 export type AgentRunStepRow = typeof agentRunSteps.$inferSelect;
 export type AnalysisResultRow = typeof analysisResults.$inferSelect;
 export type ClipSuggestionRow = typeof clipSuggestions.$inferSelect;
+export type TimelineRow = typeof timelines.$inferSelect;
+export type TimelineClipRow = typeof timelineClips.$inferSelect;
+export type EditVersionRow = typeof editVersions.$inferSelect;

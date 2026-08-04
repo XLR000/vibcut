@@ -4,8 +4,10 @@ import { useMediaStore } from "../import/mediaStore";
 import { useMediaTaskStore } from "../media-tasks/mediaTaskStore";
 import { useProjectStore } from "../projects/projectStore";
 import { LightTimeline } from "../timeline/LightTimeline";
+import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 import { useTimelineStore } from "../timeline/timelineStore";
 import { VideoPreviewStage } from "./VideoPreviewStage";
+import { resultTimeline } from "./videoPreviewTestFixtures";
 
 beforeEach(() => {
   useProjectStore.setState({
@@ -49,9 +51,20 @@ beforeEach(() => {
     duration: 0,
     isPlaying: false,
     playbackRequestId: 0,
+    togglePlaybackRequestId: 0,
     playbackStartTime: null,
     playbackEndTime: null,
     zoom: 1
+  });
+  useTimelineEditorStore.setState({
+    projectId: null,
+    mediaAssetId: null,
+    timeline: null,
+    selectedClipId: null,
+    snappingEnabled: true,
+    status: "idle",
+    errorMessage: null,
+    scopeMessage: null
   });
   window.vibcut = {
     getAppStatus: vi.fn(),
@@ -116,7 +129,7 @@ describe("VideoPreviewStage", () => {
     Object.defineProperty(video, "duration", { configurable: true, value: 60 });
     fireEvent.durationChange(video as HTMLVideoElement);
 
-    const lane = screen.getByRole("button", { name: "视频结果时间轴" });
+    const lane = screen.getByRole("slider", { name: "视频结果时间轴" });
     vi.spyOn(lane, "getBoundingClientRect").mockReturnValue({
       bottom: 10,
       height: 10,
@@ -162,6 +175,26 @@ describe("VideoPreviewStage", () => {
       playbackStartTime: null,
       playbackEndTime: null
     }));
+  });
+
+  it("jumps across removed ranges while previewing the result timeline", () => {
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    useTimelineStore.setState({ duration: 60 });
+    useTimelineEditorStore.setState({ timeline: resultTimeline() });
+    render(<VideoPreviewStage />);
+    const video = screen
+      .getByRole("region", { name: "视频预览" })
+      .querySelector("video") as HTMLVideoElement;
+
+    Object.defineProperty(video, "currentTime", { configurable: true, writable: true, value: 2.3 });
+    fireEvent.timeUpdate(video);
+    expect(video.currentTime).toBe(4);
+    expect(useTimelineStore.getState().currentTime).toBe(4);
+
+    video.currentTime = 6;
+    fireEvent.timeUpdate(video);
+    expect(pause).toHaveBeenCalled();
+    expect(useTimelineStore.getState().currentTime).toBe(6);
   });
 
   it("shows a retry action when fragment playback fails", async () => {

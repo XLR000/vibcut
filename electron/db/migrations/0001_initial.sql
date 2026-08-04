@@ -185,3 +185,50 @@ CREATE TABLE IF NOT EXISTS clip_suggestions (
 
 CREATE INDEX IF NOT EXISTS idx_clip_suggestions_project_media
   ON clip_suggestions(project_id, media_asset_id, start_ms);
+
+CREATE TABLE IF NOT EXISTS timelines (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  source_duration_ms INTEGER NOT NULL,
+  current_version_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_timelines_project_media
+  ON timelines(project_id, media_asset_id);
+
+CREATE TABLE IF NOT EXISTS timeline_clips (
+  id TEXT PRIMARY KEY NOT NULL,
+  timeline_id TEXT NOT NULL,
+  source_asset_id TEXT NOT NULL,
+  source_start_ms INTEGER NOT NULL,
+  source_end_ms INTEGER NOT NULL,
+  output_start_ms INTEGER NOT NULL,
+  output_end_ms INTEGER NOT NULL,
+  position INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (timeline_id) REFERENCES timelines(id) ON DELETE CASCADE,
+  FOREIGN KEY (source_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_timeline_clips_position
+  ON timeline_clips(timeline_id, position);
+
+CREATE TABLE IF NOT EXISTS edit_versions (
+  id TEXT PRIMARY KEY NOT NULL,
+  timeline_id TEXT NOT NULL,
+  sequence INTEGER NOT NULL,
+  operation TEXT NOT NULL,
+  snapshot_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (timeline_id) REFERENCES timelines(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_edit_versions_sequence
+  ON edit_versions(timeline_id, sequence);

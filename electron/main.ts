@@ -9,6 +9,7 @@ import { registerMediaTaskHandlers } from "./ipc/mediaTaskHandlers";
 import { registerProjectHandlers } from "./ipc/projectHandlers";
 import { registerProviderHandlers } from "./ipc/providerHandlers";
 import { registerTranscriptionHandlers } from "./ipc/transcriptionHandlers";
+import { registerTimelineHandlers } from "./ipc/timelineHandlers";
 import { FfmpegService } from "./services/ffmpegService";
 import { MediaImportService } from "./services/mediaImportService";
 import { MediaTaskQueue } from "./services/mediaTaskQueue";
@@ -24,6 +25,7 @@ import { LocalWhisperProvider } from "./services/transcription/localWhisperProvi
 import { TransformersWhisperProvider } from "./services/transcription/transformersWhisperProvider";
 import { TranscriptionService } from "./services/transcription/transcriptionService";
 import { TranscriptionTaskQueue } from "./services/transcription/transcriptionTaskQueue";
+import { TimelineService } from "./services/timelineService";
 
 const isDev = !app.isPackaged;
 
@@ -102,6 +104,7 @@ app.whenReady().then(async () => {
   );
   const providerConfigService = new ProviderConfigService({ database });
   const transcriptService = new TranscriptService(database);
+  const timelineService = new TimelineService(database, transcriptService);
   const suggestionService = new SuggestionService(database);
   const agentRunService = new AgentRunService({
     database,
@@ -137,6 +140,7 @@ app.whenReady().then(async () => {
   registerMediaTaskHandlers(mediaTaskService, mediaTaskQueue);
   registerProviderHandlers(providerConfigService);
   registerAgentHandlers(agentRunService, suggestionService);
+  registerTimelineHandlers(timelineService);
   registerTranscriptionHandlers(
     transcriptService,
     transcriptionService,

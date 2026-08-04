@@ -27,6 +27,13 @@ export const IPC_CHANNELS = {
   SUGGESTION_UPDATE: "suggestion:update",
   SUGGESTION_DELETE: "suggestion:delete",
   SUGGESTION_ACCEPT_LOW_RISK: "suggestion:accept-low-risk",
+  TIMELINE_STATE_GET: "timeline:state-get",
+  TIMELINE_APPLY: "timeline:apply",
+  TIMELINE_APPLY_CANCEL: "timeline:apply-cancel",
+  TIMELINE_ADJUST_BOUNDARY: "timeline:adjust-boundary",
+  TIMELINE_DELETE_CLIP: "timeline:delete-clip",
+  TIMELINE_UNDO: "timeline:undo",
+  TIMELINE_REDO: "timeline:redo",
   PROVIDER_LIST: "provider:list",
   PROVIDER_SAVE_DEFAULT: "provider:save-default"
 } as const;

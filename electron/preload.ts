@@ -63,6 +63,18 @@ const vibcutApi = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.AGENT_STATE_UPDATED, listener);
     }
   },
+  timeline: {
+    getState: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.TIMELINE_STATE_GET, input),
+    apply: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.TIMELINE_APPLY, input),
+    cancelApply: (input: unknown) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TIMELINE_APPLY_CANCEL, input),
+    adjustBoundary: (input: unknown) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TIMELINE_ADJUST_BOUNDARY, input),
+    deleteClip: (input: unknown) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TIMELINE_DELETE_CLIP, input),
+    undo: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.TIMELINE_UNDO, input),
+    redo: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.TIMELINE_REDO, input)
+  },
   providers: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_LIST),
     saveDefault: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_SAVE_DEFAULT, input)

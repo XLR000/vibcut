@@ -3,8 +3,10 @@ import { Film, Maximize2, Pause, Play, RotateCcw, X } from "lucide-react";
 import { useMediaStore } from "../import/mediaStore";
 import { useMediaTaskStore } from "../media-tasks/mediaTaskStore";
 import { useProjectStore } from "../projects/projectStore";
+import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 import { useTimelineStore } from "../timeline/timelineStore";
 import { formatTime } from "../../shared/time/formatTime";
+import { nextPlayableSourceMs, sourceToOutputMs } from "../../shared/timeline/mapping";
 
 export function VideoPreviewStage() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -18,6 +20,7 @@ export function VideoPreviewStage() {
   const startTask = useMediaTaskStore((state) => state.start);
   const cancelTask = useMediaTaskStore((state) => state.cancel);
   const taskError = useMediaTaskStore((state) => state.errorMessage);
+  const timeline = useTimelineEditorStore((state) => state.timeline);
   const {
     clearPlaybackRange,
     currentTime,
@@ -28,7 +31,9 @@ export function VideoPreviewStage() {
     playbackStartTime,
     setCurrentTime,
     setDuration,
-    setIsPlaying
+    setIsPlaying,
+    seekTo,
+    togglePlaybackRequestId
   } = useTimelineStore();
   const videoAsset = assets.find((asset) => asset.fileType === "video") ?? null;
   const task = useMemo(
@@ -74,6 +79,22 @@ export function VideoPreviewStage() {
     void playVideo(video);
   }, [playbackRequestId, playbackStartTime]);
 
+  useEffect(() => {
+    if (!timeline) return;
+    const sourceMs = currentTime * 1_000;
+    const nextMs = nextPlayableSourceMs(timeline.clips, sourceMs);
+    if (nextMs !== null && Math.abs(nextMs - sourceMs) > 15) {
+      seekTo(nextMs / 1_000);
+    } else if (nextMs === null && timeline.clips.length === 0) {
+      videoRef.current?.pause();
+      seekTo(0);
+    }
+  }, [timeline?.currentVersionId]);
+
+  useEffect(() => {
+    if (togglePlaybackRequestId > 0) void togglePlayback();
+  }, [togglePlaybackRequestId]);
+
   async function playVideo(video: HTMLVideoElement): Promise<void> {
     setPlaybackError(null);
     try {
@@ -92,6 +113,14 @@ export function VideoPreviewStage() {
     }
     if (video.paused) {
       clearPlaybackRange();
+      if (timeline) {
+        const sourceMs = currentTime * 1_000;
+        const nextMs = nextPlayableSourceMs(timeline.clips, sourceMs)
+          ?? timeline.clips[0]?.sourceStartMs;
+        if (nextMs === undefined) return;
+        video.currentTime = nextMs / 1_000;
+        setCurrentTime(video.currentTime);
+      }
       await playVideo(video);
     } else {
       video.pause();
@@ -113,8 +142,29 @@ export function VideoPreviewStage() {
       clearPlaybackRange();
       return;
     }
+    if (timeline) {
+      const sourceMs = video.currentTime * 1_000;
+      const nextMs = nextPlayableSourceMs(timeline.clips, sourceMs);
+      if (nextMs !== null && Math.abs(nextMs - sourceMs) > 15) {
+        video.currentTime = nextMs / 1_000;
+        setCurrentTime(video.currentTime);
+        return;
+      }
+      if (nextMs === null) {
+        const lastClip = timeline.clips.at(-1);
+        video.pause();
+        video.currentTime = (lastClip?.sourceEndMs ?? 0) / 1_000;
+        setCurrentTime(video.currentTime);
+        return;
+      }
+    }
     setCurrentTime(video.currentTime);
   }
+
+  const displayedCurrentTime = timeline
+    ? sourceToOutputMs(timeline.clips, currentTime * 1_000) / 1_000
+    : currentTime;
+  const displayedDuration = timeline ? timeline.outputDurationMs / 1_000 : duration;
 
   return (
     <section className="preview-stage" aria-label="视频预览">
@@ -203,7 +253,7 @@ export function VideoPreviewStage() {
           {isPlaying ? <Pause aria-hidden="true" size={18} /> : <Play aria-hidden="true" size={18} />}
           <span className="sr-only">{isPlaying ? "暂停" : "播放"}</span>
         </button>
-        <time>{`${formatTime(currentTime)} / ${formatTime(duration)}`}</time>
+        <time>{`${formatTime(displayedCurrentTime)} / ${formatTime(displayedDuration)}`}</time>
         <button
           className="icon-button"
           disabled={!videoAsset}

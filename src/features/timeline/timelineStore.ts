@@ -5,6 +5,7 @@ interface TimelineState {
   duration: number;
   isPlaying: boolean;
   playbackRequestId: number;
+  togglePlaybackRequestId: number;
   playbackStartTime: number | null;
   playbackEndTime: number | null;
   zoom: number;
@@ -14,6 +15,7 @@ interface TimelineState {
   setIsPlaying: (isPlaying: boolean) => void;
   setZoom: (zoom: number) => void;
   requestPlayback: (startTime: number, endTime: number) => void;
+  requestTogglePlayback: () => void;
   clearPlaybackRange: () => void;
 }
 
@@ -22,6 +24,7 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
   duration: 0,
   isPlaying: false,
   playbackRequestId: 0,
+  togglePlaybackRequestId: 0,
   playbackStartTime: null,
   playbackEndTime: null,
   zoom: 1,
@@ -63,6 +66,10 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
         playbackRequestId: state.playbackRequestId + 1
       };
     });
+  },
+
+  requestTogglePlayback() {
+    set((state) => ({ togglePlaybackRequestId: state.togglePlaybackRequestId + 1 }));
   },
 
   clearPlaybackRange() {
