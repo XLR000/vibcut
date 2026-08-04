@@ -91,6 +91,79 @@ export const transcriptSegments = sqliteTable("transcript_segments", {
   position: integer("position").notNull()
 });
 
+export const agentRuns = sqliteTable("agent_runs", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mediaAssetId: text("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  transcriptId: text("transcript_id").notNull().references(() => transcripts.id, { onDelete: "cascade" }),
+  instruction: text("instruction").notNull(),
+  providerType: text("provider_type", {
+    enum: ["Codex", "ClaudeCode", "ThirdPartyAPI"]
+  }),
+  skillName: text("skill_name").notNull(),
+  status: text("status", {
+    enum: ["queued", "running", "succeeded", "failed", "cancelled"]
+  }).notNull(),
+  errorMessage: text("error_message"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  completedAt: integer("completed_at")
+});
+
+export const agentRunSteps = sqliteTable("agent_run_steps", {
+  id: text("id").primaryKey(),
+  runId: text("run_id").notNull().references(() => agentRuns.id, { onDelete: "cascade" }),
+  key: text("step_key", {
+    enum: ["transcript", "analysis", "skill", "suggestions"]
+  }).notNull(),
+  label: text("label").notNull(),
+  status: text("status", {
+    enum: ["queued", "running", "succeeded", "failed", "cancelled"]
+  }).notNull(),
+  message: text("message").notNull(),
+  position: integer("position").notNull(),
+  startedAt: integer("started_at"),
+  endedAt: integer("ended_at"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
+export const analysisResults = sqliteTable("analysis_results", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mediaAssetId: text("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  transcriptId: text("transcript_id").notNull().references(() => transcripts.id, { onDelete: "cascade" }),
+  kind: text("kind", {
+    enum: ["pause", "repetition", "filler", "redundancy"]
+  }).notNull(),
+  startMs: integer("start_ms").notNull(),
+  endMs: integer("end_ms").notNull(),
+  text: text("text").notNull(),
+  confidence: integer("confidence"),
+  metadataJson: text("metadata_json").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
+export const clipSuggestions = sqliteTable("clip_suggestions", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mediaAssetId: text("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  analysisResultId: text("analysis_result_id").references(() => analysisResults.id, { onDelete: "set null" }),
+  startMs: integer("start_ms").notNull(),
+  endMs: integer("end_ms").notNull(),
+  originalText: text("original_text").notNull(),
+  action: text("action", {
+    enum: ["remove_pause", "remove_repetition", "remove_filler", "remove_phrase"]
+  }).notNull(),
+  reason: text("reason").notNull(),
+  riskLevel: text("risk_level", { enum: ["low", "medium", "high"] }).notNull(),
+  selected: integer("selected").notNull(),
+  status: text("status", { enum: ["pending", "accepted", "rejected"] }).notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 export type RecentProjectRow = typeof recentProjects.$inferSelect;
@@ -99,3 +172,7 @@ export type ProviderConfigRow = typeof providerConfigs.$inferSelect;
 export type MediaTaskRow = typeof mediaTasks.$inferSelect;
 export type TranscriptRow = typeof transcripts.$inferSelect;
 export type TranscriptSegmentRow = typeof transcriptSegments.$inferSelect;
+export type AgentRunRow = typeof agentRuns.$inferSelect;
+export type AgentRunStepRow = typeof agentRunSteps.$inferSelect;
+export type AnalysisResultRow = typeof analysisResults.$inferSelect;
+export type ClipSuggestionRow = typeof clipSuggestions.$inferSelect;

@@ -55,6 +55,10 @@ export class ProviderConfigService {
     }));
   }
 
+  getDefaultProvider(): ProviderConfigSummary | null {
+    return this.listProviders().find((provider) => provider.isDefault) ?? null;
+  }
+
   saveDefaultProvider(input: SaveProviderConfigInput): ProviderConfigSummary {
     const timestamp = this.now();
     const existing = this.database.db

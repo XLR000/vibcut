@@ -20,6 +20,13 @@ export const IPC_CHANNELS = {
   TRANSCRIPTION_TASK_CANCEL: "transcription-task:cancel",
   TRANSCRIPTION_TASK_LIST: "transcription-task:list",
   TRANSCRIPTION_TASK_UPDATED: "transcription-task:updated",
+  AGENT_STATE_GET: "agent:state-get",
+  AGENT_RUN_START: "agent:run-start",
+  AGENT_RUN_CANCEL: "agent:run-cancel",
+  AGENT_STATE_UPDATED: "agent:state-updated",
+  SUGGESTION_UPDATE: "suggestion:update",
+  SUGGESTION_DELETE: "suggestion:delete",
+  SUGGESTION_ACCEPT_LOW_RISK: "suggestion:accept-low-risk",
   PROVIDER_LIST: "provider:list",
   PROVIDER_SAVE_DEFAULT: "provider:save-default"
 } as const;

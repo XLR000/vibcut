@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ProviderConfigSummary } from "../../../src/shared/providers/types";
+import type { TranscriptSummary } from "../../../src/shared/transcripts/types";
+import { AgentRuntime } from "./agentRuntime";
+import { createPlaceholderProviderAdapters } from "./providerAdapters";
+
+const transcript: TranscriptSummary = {
+  id: "transcript-1",
+  projectId: "project-1",
+  mediaAssetId: "video-1",
+  sourceAssetId: null,
+  language: "zh",
+  confidence: null,
+  createdAt: 1,
+  updatedAt: 1,
+  segments: [
+    {
+      id: "segment-1",
+      transcriptId: "transcript-1",
+      startMs: 0,
+      endMs: 1_000,
+      text: "第一句",
+      confidence: 0.9,
+      position: 0
+    },
+    {
+      id: "segment-2",
+      transcriptId: "transcript-1",
+      startMs: 2_000,
+      endMs: 3_000,
+      text: "第二句",
+      confidence: 0.9,
+      position: 1
+    }
+  ]
+};
+
+describe("AgentRuntime", () => {
+  it("uses the local built-in skill when no cloud provider is connected", async () => {
+    const runtime = new AgentRuntime(createPlaceholderProviderAdapters());
+
+    await expect(runtime.analyze({
+      transcript,
+      instruction: "节奏紧一点",
+      provider: null
+    })).resolves.toEqual(expect.objectContaining({
+      providerType: null,
+      detections: [expect.objectContaining({ kind: "pause", selected: true })]
+    }));
+  });
+
+  it("surfaces an unavailable connected provider for retry", async () => {
+    const runtime = new AgentRuntime(createPlaceholderProviderAdapters());
+
+    await expect(runtime.analyze({
+      transcript,
+      instruction: "去停顿",
+      provider: provider("Codex")
+    })).rejects.toThrow("Codex Agent 尚未连接");
+  });
+
+  it("delegates to the matching connected provider adapter", async () => {
+    const analyze = vi.fn().mockResolvedValue([]);
+    const runtime = new AgentRuntime([{ providerType: "ClaudeCode", analyze }]);
+
+    await expect(runtime.analyze({
+      transcript,
+      instruction: "少删例子",
+      provider: provider("ClaudeCode")
+    })).resolves.toEqual({ detections: [], providerType: "ClaudeCode" });
+    expect(analyze).toHaveBeenCalledWith(expect.objectContaining({
+      transcript,
+      instruction: "少删例子",
+      localDetections: expect.any(Array)
+    }));
+  });
+});
+
+function provider(providerType: ProviderConfigSummary["providerType"]): ProviderConfigSummary {
+  return {
+    id: "provider-1",
+    providerType,
+    displayName: providerType,
+    authStatus: "connected",
+    modelId: null,
+    reasoningLevel: null,
+    isDefault: true,
+    createdAt: 1,
+    updatedAt: 1
+  };
+}

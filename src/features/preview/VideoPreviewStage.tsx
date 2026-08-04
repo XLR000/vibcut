@@ -9,6 +9,7 @@ import { formatTime } from "../../shared/time/formatTime";
 export function VideoPreviewStage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [fitMode, setFitMode] = useState<"contain" | "cover">("contain");
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const project = useProjectStore((state) => state.currentProject);
   const assets = useMediaStore((state) => state.assets);
   const tasks = useMediaTaskStore((state) => state.tasks);
@@ -17,8 +18,18 @@ export function VideoPreviewStage() {
   const startTask = useMediaTaskStore((state) => state.start);
   const cancelTask = useMediaTaskStore((state) => state.cancel);
   const taskError = useMediaTaskStore((state) => state.errorMessage);
-  const { currentTime, duration, isPlaying, setCurrentTime, setDuration, setIsPlaying } =
-    useTimelineStore();
+  const {
+    clearPlaybackRange,
+    currentTime,
+    duration,
+    isPlaying,
+    playbackEndTime,
+    playbackRequestId,
+    playbackStartTime,
+    setCurrentTime,
+    setDuration,
+    setIsPlaying
+  } = useTimelineStore();
   const videoAsset = assets.find((asset) => asset.fileType === "video") ?? null;
   const task = useMemo(
     () =>
@@ -45,8 +56,9 @@ export function VideoPreviewStage() {
     if (!videoAsset) {
       setCurrentTime(0);
       setDuration(0);
+      clearPlaybackRange();
     }
-  }, [setCurrentTime, setDuration, videoAsset]);
+  }, [clearPlaybackRange, setCurrentTime, setDuration, videoAsset]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -55,16 +67,53 @@ export function VideoPreviewStage() {
     }
   }, [currentTime, sourceUrl]);
 
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || playbackRequestId === 0 || playbackStartTime === null) return;
+    video.currentTime = playbackStartTime;
+    void playVideo(video);
+  }, [playbackRequestId, playbackStartTime]);
+
+  async function playVideo(video: HTMLVideoElement): Promise<void> {
+    setPlaybackError(null);
+    try {
+      await video.play();
+    } catch {
+      clearPlaybackRange();
+      setIsPlaying(false);
+      setPlaybackError("片段播放失败，请重试预览");
+    }
+  }
+
   async function togglePlayback() {
     const video = videoRef.current;
     if (!video) {
       return;
     }
     if (video.paused) {
-      await video.play();
+      clearPlaybackRange();
+      await playVideo(video);
     } else {
       video.pause();
     }
+  }
+
+  function handleTimeUpdate(video: HTMLVideoElement) {
+    if (
+      playbackStartTime !== null &&
+      video.currentTime < playbackStartTime - 0.15
+    ) {
+      video.currentTime = playbackStartTime;
+      return;
+    }
+    if (playbackEndTime !== null && video.currentTime >= playbackEndTime) {
+      video.pause();
+      video.currentTime = playbackEndTime;
+      setCurrentTime(playbackEndTime);
+      clearPlaybackRange();
+      return;
+    }
+    setCurrentTime(video.currentTime);
   }
 
   return (
@@ -75,10 +124,14 @@ export function VideoPreviewStage() {
             className={`preview-video fit-${fitMode}`}
             key={sourceUrl}
             onDurationChange={(event) => setDuration(event.currentTarget.duration)}
-            onEnded={() => setIsPlaying(false)}
+            onEnded={() => {
+              setIsPlaying(false);
+              clearPlaybackRange();
+            }}
             onPause={() => setIsPlaying(false)}
             onPlay={() => setIsPlaying(true)}
-            onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+            onError={() => setPlaybackError("片段播放失败，请重试预览")}
+            onTimeUpdate={(event) => handleTimeUpdate(event.currentTarget)}
             ref={videoRef}
             src={sourceUrl}
           />
@@ -117,6 +170,23 @@ export function VideoPreviewStage() {
                 type="button"
               >
                 重试
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {playbackError ? (
+          <div className="preview-error">
+            <span>{playbackError}</span>
+            {project && videoAsset ? (
+              <button
+                className="secondary-button"
+                onClick={() => {
+                  setPlaybackError(null);
+                  void startTask(project.id, videoAsset.id, true);
+                }}
+                type="button"
+              >
+                重试预览
               </button>
             ) : null}
           </div>

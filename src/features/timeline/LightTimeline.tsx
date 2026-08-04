@@ -5,7 +5,7 @@ import { useTimelineStore } from "./timelineStore";
 
 export function LightTimeline() {
   const videoAsset = useMediaStore((state) => state.assets.find((asset) => asset.fileType === "video"));
-  const { currentTime, duration, setCurrentTime } = useTimelineStore();
+  const { currentTime, duration, seekTo } = useTimelineStore();
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
@@ -47,7 +47,7 @@ export function LightTimeline() {
         duration={duration}
         icon={<Film aria-hidden="true" size={16} />}
         label="视频结果"
-        onSeek={setCurrentTime}
+        onSeek={seekTo}
       >
         <span className={videoAsset ? "result-clip" : "empty-clip"}>
           {videoAsset?.fileName ?? "等待视频素材"}
@@ -59,7 +59,7 @@ export function LightTimeline() {
         duration={duration}
         icon={<Captions aria-hidden="true" size={16} />}
         label="字幕"
-        onSeek={setCurrentTime}
+        onSeek={seekTo}
         subtitle
       >
         <span className="empty-clip">等待字幕稿</span>

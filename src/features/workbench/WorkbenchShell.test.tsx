@@ -108,7 +108,7 @@ describe("WorkbenchShell", () => {
     expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Codex 未配置");
     expect(screen.getByRole("region", { name: "画面比例" })).toHaveTextContent("9:16");
     expect(screen.getByRole("region", { name: "Agent 指令" })).toHaveTextContent(
-      "Phase 6 将开放口播分析"
+      "口播粗剪"
     );
     expect(screen.getByRole("region", { name: "轻量时间线" })).toHaveTextContent("视频结果");
     expect(screen.getByRole("region", { name: "轻量时间线" })).toHaveTextContent("字幕");

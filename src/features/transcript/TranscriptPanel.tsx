@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import { formatTime } from "../../shared/time/formatTime";
 import type { TranscriptSegmentSummary } from "../../shared/transcripts/types";
+import { useAgentStore } from "../agent/agentStore";
 import { useMediaStore } from "../import/mediaStore";
 import { findSafeSubtitleForVideo } from "../import/subtitleMatching";
 import { useProjectStore } from "../projects/projectStore";
@@ -10,6 +11,7 @@ import { useTranscriptStore } from "./transcriptStore";
 export function TranscriptPanel() {
   const project = useProjectStore((state) => state.currentProject);
   const assets = useMediaStore((state) => state.assets);
+  const suggestions = useAgentStore((state) => state.suggestions);
   const {
     cancelTranscription,
     createFromSubtitle,
@@ -94,6 +96,12 @@ export function TranscriptPanel() {
                 key={segment.id}
                 projectId={project?.id}
                 segment={segment}
+                suggestionCount={suggestions.filter(
+                  (suggestion) =>
+                    suggestion.mediaAssetId === transcript.mediaAssetId &&
+                    suggestion.startMs < segment.endMs &&
+                    suggestion.endMs > segment.startMs
+                ).length}
                 updateSegment={updateSegment}
               />
             ))}
@@ -124,22 +132,31 @@ export function TranscriptPanel() {
 function SegmentEditor({
   projectId,
   segment,
+  suggestionCount,
   updateSegment
 }: {
   projectId?: string;
   segment: TranscriptSegmentSummary;
+  suggestionCount: number;
   updateSegment: (projectId: string, segmentId: string, text: string) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(segment.text);
   useEffect(() => setDraft(segment.text), [segment.text]);
   const maxLength = /[\u3400-\u9FFF]/u.test(draft) ? 80 : 160;
   const isLowConfidence = segment.confidence !== null && segment.confidence < 0.6;
+  const className = [
+    isLowConfidence ? "is-low-confidence" : "",
+    suggestionCount > 0 ? "has-suggestions" : ""
+  ].filter(Boolean).join(" ") || undefined;
 
   return (
-    <li className={isLowConfidence ? "is-low-confidence" : undefined}>
+    <li className={className}>
       <div className="transcript-segment-meta">
         <time>{`${formatTime(segment.startMs / 1_000)}–${formatTime(segment.endMs / 1_000)}`}</time>
-        {isLowConfidence ? <span>低置信，请复核</span> : null}
+        <div className="transcript-segment-flags">
+          {suggestionCount > 0 ? <span className="suggestion-flag">{suggestionCount} 条剪辑建议</span> : null}
+          {isLowConfidence ? <span>低置信，请复核</span> : null}
+        </div>
       </div>
       <textarea
         aria-label={`字幕 ${segment.position + 1}`}

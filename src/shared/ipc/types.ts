@@ -21,6 +21,15 @@ import type {
   StartTranscriptionInput,
   UpdateTranscriptSegmentInput
 } from "../transcripts/types";
+import type {
+  AgentStateSnapshot,
+  AcceptLowRiskInput,
+  ClipSuggestionSummary,
+  DeleteSuggestionInput,
+  GetAgentStateInput,
+  StartAgentRunInput,
+  UpdateSuggestionInput
+} from "../agent/types";
 
 export interface AppStatus {
   name: string;
@@ -65,11 +74,22 @@ export interface TranscriptApi {
   onTaskUpdated: (callback: (task: TranscriptionTaskSummary) => void) => () => void;
 }
 
+export interface AgentApi {
+  getState: (input: GetAgentStateInput) => Promise<AgentStateSnapshot>;
+  start: (input: StartAgentRunInput) => Promise<AgentStateSnapshot>;
+  cancel: (runId: string) => Promise<AgentStateSnapshot>;
+  updateSuggestion: (input: UpdateSuggestionInput) => Promise<ClipSuggestionSummary>;
+  deleteSuggestion: (input: DeleteSuggestionInput) => Promise<void>;
+  acceptLowRisk: (input: AcceptLowRiskInput) => Promise<ClipSuggestionSummary[]>;
+  onUpdated: (callback: (snapshot: AgentStateSnapshot) => void) => () => void;
+}
+
 export interface VibCutApi {
   getAppStatus: () => Promise<AppStatus>;
   projects: ProjectApi;
   media: MediaApi;
   mediaTasks: MediaTaskApi;
   transcripts: TranscriptApi;
+  agent?: AgentApi;
   providers: ProviderApi;
 }

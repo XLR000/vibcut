@@ -45,13 +45,28 @@
   gap: 8px;
 }
 
+.transcript-segment-flags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .transcript-segment-meta span {
   color: var(--color-warning, #c9934b);
   font-size: 11px;
 }
 
+.transcript-segment-meta .suggestion-flag {
+  color: var(--color-success);
+}
+
 .transcript-segments li.is-low-confidence textarea {
   border-color: color-mix(in srgb, var(--color-warning, #c9934b) 48%, var(--color-line));
+}
+
+.transcript-segments li.has-suggestions textarea {
+  border-color: color-mix(in srgb, var(--color-success) 52%, var(--color-line));
+  background: color-mix(in srgb, var(--color-success) 5%, var(--color-surface));
 }
 
 .transcript-segments textarea {

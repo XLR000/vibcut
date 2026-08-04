@@ -102,3 +102,86 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_transcripts_media_asset_id
   ON transcripts(media_asset_id);
 CREATE INDEX IF NOT EXISTS idx_transcript_segments_transcript_id
   ON transcript_segments(transcript_id, position);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  transcript_id TEXT NOT NULL,
+  instruction TEXT NOT NULL,
+  provider_type TEXT,
+  skill_name TEXT NOT NULL,
+  status TEXT NOT NULL,
+  error_message TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  completed_at INTEGER,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE,
+  FOREIGN KEY (transcript_id) REFERENCES transcripts(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_runs_project_media
+  ON agent_runs(project_id, media_asset_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS agent_run_steps (
+  id TEXT PRIMARY KEY NOT NULL,
+  run_id TEXT NOT NULL,
+  step_key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  status TEXT NOT NULL,
+  message TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  started_at INTEGER,
+  ended_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (run_id) REFERENCES agent_runs(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_run_steps_position
+  ON agent_run_steps(run_id, position);
+
+CREATE TABLE IF NOT EXISTS analysis_results (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  transcript_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  confidence INTEGER,
+  metadata_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE,
+  FOREIGN KEY (transcript_id) REFERENCES transcripts(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_analysis_results_project_media
+  ON analysis_results(project_id, media_asset_id, start_ms);
+
+CREATE TABLE IF NOT EXISTS clip_suggestions (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  analysis_result_id TEXT,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  original_text TEXT NOT NULL,
+  action TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  risk_level TEXT NOT NULL,
+  selected INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE,
+  FOREIGN KEY (analysis_result_id) REFERENCES analysis_results(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_clip_suggestions_project_media
+  ON clip_suggestions(project_id, media_asset_id, start_ms);

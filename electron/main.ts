@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { IPC_CHANNELS } from "../src/shared/ipc/channels";
 import { createAppDatabase, type AppDatabase } from "./db/client";
 import { registerMediaHandlers } from "./ipc/mediaHandlers";
+import { registerAgentHandlers } from "./ipc/agentHandlers";
 import { registerMediaTaskHandlers } from "./ipc/mediaTaskHandlers";
 import { registerProjectHandlers } from "./ipc/projectHandlers";
 import { registerProviderHandlers } from "./ipc/providerHandlers";
@@ -15,6 +16,10 @@ import { MediaTaskService } from "./services/mediaTaskService";
 import { ProjectService } from "./services/projectService";
 import { ProviderConfigService } from "./services/providerConfigService";
 import { TranscriptService } from "./services/transcriptService";
+import { AgentRuntime } from "./services/agent/agentRuntime";
+import { AgentRunService } from "./services/agent/agentRunService";
+import { createPlaceholderProviderAdapters } from "./services/agent/providerAdapters";
+import { SuggestionService } from "./services/suggestionService";
 import { LocalWhisperProvider } from "./services/transcription/localWhisperProvider";
 import { TransformersWhisperProvider } from "./services/transcription/transformersWhisperProvider";
 import { TranscriptionService } from "./services/transcription/transcriptionService";
@@ -97,6 +102,14 @@ app.whenReady().then(async () => {
   );
   const providerConfigService = new ProviderConfigService({ database });
   const transcriptService = new TranscriptService(database);
+  const suggestionService = new SuggestionService(database);
+  const agentRunService = new AgentRunService({
+    database,
+    transcriptService,
+    suggestionService,
+    providerConfigService,
+    runtime: new AgentRuntime(createPlaceholderProviderAdapters())
+  });
   const transcriptionTaskQueue = new TranscriptionTaskQueue(database);
   const whisperRuntimeDir = path.join(appDataDir, "whisper");
   const transcriptionService = new TranscriptionService(
@@ -123,6 +136,7 @@ app.whenReady().then(async () => {
   registerMediaHandlers(mediaImportService);
   registerMediaTaskHandlers(mediaTaskService, mediaTaskQueue);
   registerProviderHandlers(providerConfigService);
+  registerAgentHandlers(agentRunService, suggestionService);
   registerTranscriptionHandlers(
     transcriptService,
     transcriptionService,

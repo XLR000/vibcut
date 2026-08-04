@@ -47,6 +47,22 @@ const vibcutApi = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.TRANSCRIPTION_TASK_UPDATED, listener);
     }
   },
+  agent: {
+    getState: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_STATE_GET, input),
+    start: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_RUN_START, input),
+    cancel: (runId: string) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_RUN_CANCEL, runId),
+    updateSuggestion: (input: unknown) =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTION_UPDATE, input),
+    deleteSuggestion: (input: unknown) =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTION_DELETE, input),
+    acceptLowRisk: (input: unknown) =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTION_ACCEPT_LOW_RISK, input),
+    onUpdated: (callback: (snapshot: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, snapshot: unknown) => callback(snapshot);
+      ipcRenderer.on(IPC_CHANNELS.AGENT_STATE_UPDATED, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.AGENT_STATE_UPDATED, listener);
+    }
+  },
   providers: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_LIST),
     saveDefault: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_SAVE_DEFAULT, input)

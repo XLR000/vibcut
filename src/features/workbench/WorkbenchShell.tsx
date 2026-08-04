@@ -8,6 +8,8 @@ import {
   Sparkles
 } from "lucide-react";
 import { ImportDropzone } from "../import/ImportDropzone";
+import { AgentPanel } from "../agent/AgentPanel";
+import { subscribeToAgentState, useAgentStore } from "../agent/agentStore";
 import { useMediaStore } from "../import/mediaStore";
 import {
   subscribeToMediaTasks,
@@ -21,6 +23,7 @@ import { ProviderSetupPanel } from "../providers/ProviderSetupPanel";
 import { ProviderStatusCard } from "../providers/ProviderStatusCard";
 import { LightTimeline } from "../timeline/LightTimeline";
 import { TranscriptPanel } from "../transcript/TranscriptPanel";
+import { SuggestionList } from "../suggestions/SuggestionList";
 import {
   subscribeToTranscriptionTasks,
   useTranscriptStore
@@ -34,13 +37,6 @@ const navItems = [
   { label: "设置", icon: Settings, active: false, title: "设置（暂未开放）" }
 ];
 
-const executionSteps = [
-  { label: "等待素材", state: "idle" },
-  { label: "转写与分析", state: "queued" },
-  { label: "生成剪辑建议", state: "queued" },
-  { label: "应用到时间线", state: "queued" }
-];
-
 export function WorkbenchShell() {
   const currentProject = useProjectStore((state) => state.currentProject);
   const currentProjectId = currentProject?.id;
@@ -49,21 +45,24 @@ export function WorkbenchShell() {
   const clearTasks = useMediaTaskStore((state) => state.clear);
   const loadTasks = useMediaTaskStore((state) => state.load);
   const clearTranscript = useTranscriptStore((state) => state.clear);
+  const clearAgent = useAgentStore((state) => state.clear);
 
   useEffect(() => subscribeToMediaTasks(), []);
   useEffect(() => subscribeToTranscriptionTasks(), []);
+  useEffect(() => subscribeToAgentState(), []);
 
   useEffect(() => {
     if (!currentProjectId) {
       clearAssets();
       clearTasks();
       clearTranscript();
+      clearAgent();
       return;
     }
 
     void loadProjectAssets(currentProjectId);
     void loadTasks(currentProjectId);
-  }, [clearAssets, clearTasks, clearTranscript, currentProjectId, loadProjectAssets, loadTasks]);
+  }, [clearAgent, clearAssets, clearTasks, clearTranscript, currentProjectId, loadProjectAssets, loadTasks]);
 
   return (
     <main className="app-shell" aria-label="VibCut 工作台">
@@ -111,22 +110,7 @@ export function WorkbenchShell() {
 
         <ProviderSetupPanel />
 
-        <section className="agent-input" aria-label="Agent 指令">
-          <p className="eyebrow">剪辑建议</p>
-          <p>字幕稿完成后，Phase 6 将开放口播分析和剪辑目标输入。</p>
-        </section>
-
-        <section className="execution-tree" aria-label="执行流">
-          <h2>执行流</h2>
-          <ol>
-            {executionSteps.map((step) => (
-              <li key={step.label}>
-                <span className={`step-dot ${step.state}`} />
-                <span>{step.label}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <AgentPanel />
       </section>
 
       <section className="workspace" aria-label="剪辑工作区">
@@ -139,6 +123,7 @@ export function WorkbenchShell() {
         </header>
 
         <VideoPreviewStage />
+        <SuggestionList />
         <LightTimeline />
       </section>
     </main>

@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from "react";
+import { Send } from "lucide-react";
+import { useMediaStore } from "../import/mediaStore";
+import { useProjectStore } from "../projects/projectStore";
+import { useProviderStore } from "../providers/providerStore";
+import { useTranscriptStore } from "../transcript/transcriptStore";
+import { AgentExecutionTree } from "./AgentExecutionTree";
+import { useAgentStore } from "./agentStore";
+
+const DEFAULT_INSTRUCTION = "整理成节奏紧凑、能直接发布的口播视频";
+
+export function AgentPanel() {
+  const [instruction, setInstruction] = useState(DEFAULT_INSTRUCTION);
+  const autoStarted = useRef(new Set<string>());
+  const project = useProjectStore((state) => state.currentProject);
+  const assets = useMediaStore((state) => state.assets);
+  const transcript = useTranscriptStore((state) => state.transcript);
+  const transcriptMediaId = useTranscriptStore((state) => state.mediaAssetId);
+  const providers = useProviderStore((state) => state.providers);
+  const { clear, load, run, start, cancel, status } = useAgentStore();
+  const video = assets.find(
+    (asset) => asset.fileType === "video" && asset.id === transcriptMediaId
+  ) ?? assets.find((asset) => asset.fileType === "video");
+  const activeProvider = providers.find((provider) => provider.isDefault && provider.authStatus === "connected");
+
+  useEffect(() => {
+    if (!project || !video) {
+      clear();
+      return;
+    }
+    void load(project.id, video.id);
+  }, [clear, load, project, video]);
+
+  useEffect(() => {
+    if (!project || !video || !transcript || status !== "ready" || run) return;
+    const key = `${project.id}:${video.id}:${transcript.updatedAt}`;
+    if (autoStarted.current.has(key)) return;
+    autoStarted.current.add(key);
+    void start(project.id, video.id, DEFAULT_INSTRUCTION);
+  }, [project, run, start, status, transcript, video]);
+
+  function runAnalysis() {
+    if (project && video) void start(project.id, video.id, instruction);
+  }
+
+  return (
+    <section className="agent-panel" aria-label="Agent 指令">
+      <div className="agent-section-heading">
+        <div>
+          <p className="eyebrow">剪辑目标</p>
+          <h2>口播粗剪</h2>
+        </div>
+        {run?.status === "succeeded" ? <span className="agent-summary">已生成建议</span> : null}
+      </div>
+      <textarea
+        aria-label="剪辑目标"
+        disabled={!project || !video}
+        maxLength={500}
+        onChange={(event) => setInstruction(event.currentTarget.value)}
+        rows={3}
+        value={instruction}
+      />
+      <div className="agent-command-row">
+        <p>
+          {activeProvider
+            ? `将向 ${activeProvider.displayName} 发送字幕文本，不发送视频。`
+            : "使用本地口播规则，不发送视频或字幕。"}
+        </p>
+        <button
+          className="primary-button"
+          disabled={!project || !video || !transcript || status === "running" || !instruction.trim()}
+          onClick={runAnalysis}
+          type="button"
+        >
+          <Send aria-hidden="true" size={15} />
+          {status === "running" ? "分析中" : "生成建议"}
+        </button>
+      </div>
+      {!transcript && video ? <p className="agent-hint">字幕完成后会自动开始分析。</p> : null}
+      <AgentExecutionTree
+        onCancel={() => run && void cancel(run.id)}
+        onRetry={runAnalysis}
+        run={run}
+      />
+    </section>
+  );
+}

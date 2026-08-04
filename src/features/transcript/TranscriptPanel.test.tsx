@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { VibCutApi } from "../../shared/ipc/types";
+import { useAgentStore } from "../agent/agentStore";
 import { useMediaStore } from "../import/mediaStore";
 import { useProjectStore } from "../projects/projectStore";
 import { TranscriptPanel } from "./TranscriptPanel";
@@ -29,6 +30,14 @@ const transcript = {
 };
 
 beforeEach(() => {
+  useAgentStore.setState({
+    projectId: "project-1",
+    mediaAssetId: "video-1",
+    run: null,
+    suggestions: [],
+    status: "ready",
+    errorMessage: null
+  });
   useProjectStore.setState({
     currentProject: {
       id: "project-1",
@@ -163,6 +172,33 @@ describe("TranscriptPanel", () => {
 
     expect(screen.getByText("低置信，请复核")).toBeInTheDocument();
     expect(screen.getByLabelText("字幕 1")).toHaveAttribute("maxlength", "80");
+  });
+
+  it("highlights transcript segments covered by clip suggestions", () => {
+    useTranscriptStore.setState({ transcript });
+    useAgentStore.setState({
+      suggestions: [{
+        id: "suggestion-1",
+        projectId: "project-1",
+        mediaAssetId: "video-1",
+        analysisResultId: "analysis-1",
+        startMs: 200,
+        endMs: 500,
+        originalText: "嗯",
+        action: "remove_filler",
+        reason: "孤立语气词",
+        riskLevel: "low",
+        selected: true,
+        status: "pending",
+        createdAt: 1,
+        updatedAt: 1
+      }]
+    });
+
+    render(<TranscriptPanel />);
+
+    expect(screen.getByText("1 条剪辑建议")).toBeInTheDocument();
+    expect(screen.getByLabelText("字幕 1").closest("li")).toHaveClass("has-suggestions");
   });
 
   it("shows an explicit retry action after transcription fails", () => {

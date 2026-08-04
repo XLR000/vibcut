@@ -94,6 +94,7 @@
   background: var(--color-panel);
   min-height: 0;
   overflow-y: auto;
+  align-content: start;
 }
 
 .panel-header,
@@ -146,33 +147,6 @@
   color: var(--color-primary-strong);
 }
 
-.agent-input {
-  display: grid;
-  gap: var(--space-sm);
-}
-
-.agent-input label,
-.execution-tree h2 {
-  color: var(--color-text);
-  font-size: 13px;
-  font-weight: 680;
-}
-
-.agent-input textarea {
-  min-height: 108px;
-  resize: none;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
-  outline: none;
-  padding: 12px;
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
-.agent-input textarea:focus {
-  border-color: rgba(243, 178, 77, 0.58);
-}
-
 .primary-button {
   display: inline-flex;
   align-items: center;
@@ -191,40 +165,9 @@
   opacity: 0.62;
 }
 
-.execution-tree {
-  align-self: start;
-  padding-top: var(--space-md);
-  border-top: 1px solid var(--color-line);
-}
-
-.execution-tree ol {
-  display: grid;
-  gap: 12px;
-  padding: 0;
-  margin: 14px 0 0;
-  list-style: none;
-}
-
-.execution-tree li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.step-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #55514a;
-}
-
-.step-dot.idle {
-  background: var(--color-primary);
-}
-
 .workspace {
   display: grid;
-  grid-template-rows: 72px minmax(0, 1fr) 246px;
+  grid-template-rows: 72px minmax(160px, 1fr) 180px 220px;
   min-width: 0;
   min-height: 0;
   overflow: hidden;

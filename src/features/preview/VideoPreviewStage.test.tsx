@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useMediaStore } from "../import/mediaStore";
 import { useMediaTaskStore } from "../media-tasks/mediaTaskStore";
@@ -44,7 +44,15 @@ beforeEach(() => {
     status: "ready",
     errorMessage: null
   });
-  useTimelineStore.setState({ currentTime: 0, duration: 0, isPlaying: false, zoom: 1 });
+  useTimelineStore.setState({
+    currentTime: 0,
+    duration: 0,
+    isPlaying: false,
+    playbackRequestId: 0,
+    playbackStartTime: null,
+    playbackEndTime: null,
+    zoom: 1
+  });
   window.vibcut = {
     getAppStatus: vi.fn(),
     projects: {
@@ -124,6 +132,57 @@ describe("VideoPreviewStage", () => {
 
     await waitFor(() => expect(useTimelineStore.getState().currentTime).toBe(30));
     await waitFor(() => expect((video as HTMLVideoElement).currentTime).toBe(30));
+  });
+
+  it("plays from a fragment requested by a suggestion", async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    render(<VideoPreviewStage />);
+    const video = screen
+      .getByRole("region", { name: "视频预览" })
+      .querySelector("video") as HTMLVideoElement;
+    act(() => {
+      useTimelineStore.getState().setDuration(60);
+      useTimelineStore.getState().requestPlayback(12.5, 13.5);
+    });
+
+    Object.defineProperty(video, "currentTime", { configurable: true, writable: true, value: 0 });
+    fireEvent.timeUpdate(video);
+
+    await waitFor(() => expect(video.currentTime).toBe(12.5));
+    expect(useTimelineStore.getState().currentTime).toBe(12.5);
+    expect(play).toHaveBeenCalled();
+
+    Object.defineProperty(video, "currentTime", { configurable: true, writable: true, value: 13.5 });
+    fireEvent.timeUpdate(video);
+
+    expect(pause).toHaveBeenCalled();
+    expect(useTimelineStore.getState()).toEqual(expect.objectContaining({
+      currentTime: 13.5,
+      playbackStartTime: null,
+      playbackEndTime: null
+    }));
+  });
+
+  it("shows a retry action when fragment playback fails", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(
+      new Error("unsupported media")
+    );
+    render(<VideoPreviewStage />);
+    vi.mocked(window.vibcut!.mediaTasks.start).mockClear();
+
+    act(() => {
+      useTimelineStore.getState().setDuration(60);
+      useTimelineStore.getState().requestPlayback(4, 5);
+    });
+
+    expect(await screen.findByText("片段播放失败，请重试预览")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重试预览" }));
+    await waitFor(() => expect(window.vibcut?.mediaTasks.start).toHaveBeenCalledWith({
+      projectId: "project-preview",
+      assetId: "asset-preview",
+      force: true
+    }));
   });
 
   it("shows a failed media task and lets the user retry it", async () => {

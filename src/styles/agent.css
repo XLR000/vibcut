@@ -1,0 +1,156 @@
+.agent-panel {
+  display: grid;
+  gap: var(--space-sm);
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--space-md);
+}
+
+.agent-section-heading,
+.agent-command-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.agent-panel textarea {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  outline: none;
+  padding: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  line-height: 1.55;
+}
+
+.agent-panel textarea:focus {
+  border-color: rgba(243, 178, 77, 0.58);
+}
+
+.agent-command-row p,
+.agent-hint,
+.agent-summary {
+  color: var(--color-text-dim);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.agent-command-row p {
+  min-width: 0;
+}
+
+.agent-command-row .primary-button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.agent-summary {
+  color: var(--color-success);
+}
+
+.execution-tree {
+  align-self: start;
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--space-md);
+}
+
+.execution-tree ol {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+
+.execution-tree li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  border-radius: 6px;
+  padding: 4px 6px;
+  color: var(--color-text-dim);
+}
+
+.execution-tree li.is-skill-step {
+  background: rgba(243, 178, 77, 0.06);
+}
+
+.execution-tree li div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.execution-tree li strong {
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.execution-tree li span,
+.execution-tree li time {
+  overflow: hidden;
+  color: var(--color-text-dim);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.execution-tree li time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.skill-step-details {
+  margin-top: 3px;
+  color: var(--color-text-dim);
+  font-size: 10px;
+}
+
+.skill-step-details summary {
+  width: max-content;
+  cursor: pointer;
+  color: var(--color-primary-strong);
+}
+
+.skill-step-details p {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 5px;
+  margin: 5px 0 0;
+  line-height: 1.4;
+}
+
+.skill-step-details b {
+  color: var(--color-text);
+  font-weight: 650;
+}
+
+.step-icon.queued,
+.step-icon.cancelled {
+  color: var(--color-muted);
+}
+
+.step-icon.running {
+  color: var(--color-primary);
+}
+
+.step-icon.succeeded {
+  color: var(--color-success);
+}
+
+.step-icon.failed,
+.agent-error {
+  color: var(--color-danger);
+}
+
+.agent-error {
+  font-size: 11px;
+  line-height: 1.45;
+}
