@@ -46,7 +46,9 @@ describe("Provider setup", () => {
         onTaskUpdated: vi.fn().mockReturnValue(() => undefined)
       },
       providers: {
-        list: vi.fn().mockResolvedValue([provider]),
+        list: vi.fn()
+          .mockResolvedValueOnce([provider])
+          .mockResolvedValue([savedProvider]),
         saveDefault: vi.fn(
           () =>
             new Promise<ProviderConfigSummary>((resolve) => {
@@ -68,11 +70,12 @@ describe("Provider setup", () => {
     fireEvent.click(screen.getByRole("button", { name: "Codex 未配置" }));
 
     await waitFor(() => expect(screen.getByText("保存中")).toBeInTheDocument());
-    expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Codex 未配置");
+    expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Agent Runtime 未连接");
     expect(screen.getByLabelText("Provider 状态")).not.toHaveTextContent("连接中");
 
     act(() => resolveSave(savedProvider));
     await waitFor(() => expect(screen.queryByText("保存中")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Codex 未配置");
   });
 });
 

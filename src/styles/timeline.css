@@ -24,8 +24,8 @@
 }
 
 .timeline-tools button[aria-pressed="true"] {
-  border-color: rgba(243, 178, 77, 0.42);
-  background: rgba(243, 178, 77, 0.1);
+  border-color: rgba(var(--color-primary-rgb), 0.42);
+  background: rgba(var(--color-primary-rgb), 0.1);
   color: var(--color-primary-strong);
 }
 
@@ -145,7 +145,7 @@
 }
 
 .subtitle-lane {
-  background: rgba(243, 178, 77, 0.035);
+  background: rgba(var(--color-primary-rgb), 0.035);
 }
 
 .playhead {
@@ -168,10 +168,10 @@
   min-width: 0;
   align-items: center;
   overflow: hidden;
-  border: 1px solid rgba(243, 178, 77, 0.35);
+  border: 1px solid rgba(var(--color-primary-rgb), 0.35);
   border-radius: 6px;
   padding: 0 9px;
-  background: rgba(243, 178, 77, 0.1);
+  background: rgba(var(--color-primary-rgb), 0.1);
   color: var(--color-text);
   font-size: 11px;
   text-align: left;
@@ -185,7 +185,7 @@
 
 .timeline-clip.is-selected {
   border-color: var(--color-primary-strong);
-  background: rgba(243, 178, 77, 0.18);
+  background: rgba(var(--color-primary-rgb), 0.18);
 }
 
 .timeline-clip.is-subtitle {

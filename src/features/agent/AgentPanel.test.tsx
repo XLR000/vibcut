@@ -6,6 +6,7 @@ import { useMediaStore } from "../import/mediaStore";
 import { useProjectStore } from "../projects/projectStore";
 import { useProviderStore } from "../providers/providerStore";
 import { useTranscriptStore } from "../transcript/transcriptStore";
+import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 import { AgentPanel } from "./AgentPanel";
 import { useAgentStore } from "./agentStore";
 
@@ -58,6 +59,16 @@ beforeEach(() => {
     status: "idle",
     errorMessage: null
   });
+  useTimelineEditorStore.setState({
+    projectId: null,
+    mediaAssetId: null,
+    timeline: null,
+    selectedClipId: null,
+    snappingEnabled: true,
+    status: "idle",
+    errorMessage: null,
+    scopeMessage: null
+  });
 });
 
 describe("AgentPanel", () => {
@@ -92,6 +103,53 @@ describe("AgentPanel", () => {
       mediaAssetId: "video-1",
       instruction: "少删例子"
     }));
+  });
+
+  it("scopes a manual instruction to the selected timeline clip", async () => {
+    useTimelineEditorStore.setState({
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      selectedClipId: "clip-1",
+      timeline: {
+        id: "timeline-1",
+        projectId: "project-1",
+        mediaAssetId: "video-1",
+        sourceDurationMs: 3_000,
+        outputDurationMs: 2_000,
+        currentVersionId: "version-1",
+        clips: [{
+          id: "clip-1",
+          timelineId: "timeline-1",
+          sourceAssetId: "video-1",
+          sourceStartMs: 500,
+          sourceEndMs: 2_500,
+          outputStartMs: 0,
+          outputEndMs: 2_000,
+          position: 0
+        }],
+        subtitles: [],
+        canUndo: true,
+        canRedo: false,
+        updatedAt: 1
+      }
+    });
+    const getState = vi.fn().mockResolvedValue(snapshot(null));
+    const start = vi.fn().mockResolvedValue(snapshot(null));
+    setAgentApi(getState, start);
+
+    render(<AgentPanel />);
+    await waitFor(() => expect(start).toHaveBeenCalled());
+    start.mockClear();
+    fireEvent.change(screen.getByLabelText("剪辑目标"), { target: { value: "再紧一点" } });
+    fireEvent.click(screen.getByRole("button", { name: "生成建议" }));
+
+    await waitFor(() => expect(start).toHaveBeenCalledWith({
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      instruction: "再紧一点\n只处理时间线片段 1（00:00.5–00:02.5）。"
+    }));
+    fireEvent.click(screen.getByTitle("移除上下文"));
+    expect(screen.queryByLabelText("当前 Agent 上下文")).not.toBeInTheDocument();
   });
 });
 

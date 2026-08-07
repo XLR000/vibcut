@@ -1,8 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Bot,
   Download,
+  FileText,
   FolderOpen,
+  ListChecks,
   PanelLeftClose,
   Settings,
   Sparkles
@@ -37,7 +39,16 @@ const navItems = [
   { label: "设置", icon: Settings, active: false, title: "设置（暂未开放）" }
 ];
 
+type ReviewTab = "suggestions" | "transcript" | "media";
+
+const reviewTabs: Array<{ id: ReviewTab; label: string; icon: typeof ListChecks }> = [
+  { id: "suggestions", label: "建议", icon: ListChecks },
+  { id: "transcript", label: "字幕", icon: FileText },
+  { id: "media", label: "素材", icon: FolderOpen }
+];
+
 export function WorkbenchShell() {
+  const [reviewTab, setReviewTab] = useState<ReviewTab>("media");
   const currentProject = useProjectStore((state) => state.currentProject);
   const currentProjectId = currentProject?.id;
   const clearAssets = useMediaStore((state) => state.clearAssets);
@@ -101,15 +112,7 @@ export function WorkbenchShell() {
           </button>
         </header>
 
-        <ProjectStartScreen />
-
-        <ImportDropzone />
-        <TranscriptPanel />
-
-        <AspectRatioSelector />
-
-        <ProviderSetupPanel />
-
+        {!currentProject ? <ProjectStartScreen /> : null}
         <AgentPanel />
       </section>
 
@@ -123,9 +126,48 @@ export function WorkbenchShell() {
         </header>
 
         <VideoPreviewStage />
-        <SuggestionList />
         <LightTimeline />
       </section>
+
+      <aside className="review-panel" aria-label="复核面板">
+        <header className="review-panel-header">
+          <div>
+            <p className="eyebrow">Review</p>
+            <h2>内容复核</h2>
+          </div>
+          <div className="review-tabs" role="tablist" aria-label="复核内容">
+            {reviewTabs.map((tab) => {
+              const Icon = tab.icon;
+              const selected = reviewTab === tab.id;
+              return (
+                <button
+                  aria-selected={selected}
+                  className={selected ? "is-active" : undefined}
+                  key={tab.id}
+                  onClick={() => setReviewTab(tab.id)}
+                  role="tab"
+                  type="button"
+                >
+                  <Icon aria-hidden="true" size={15} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </header>
+
+        <div className="review-panel-body">
+          {reviewTab === "suggestions" ? <SuggestionList /> : null}
+          {reviewTab === "transcript" ? <TranscriptPanel /> : null}
+          {reviewTab === "media" ? (
+            <div className="media-panel-stack">
+              <ImportDropzone />
+              <AspectRatioSelector />
+              <ProviderSetupPanel />
+            </div>
+          ) : null}
+        </div>
+      </aside>
     </main>
   );
 }

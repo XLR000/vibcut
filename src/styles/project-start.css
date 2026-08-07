@@ -18,7 +18,7 @@
 }
 
 .create-project-button:hover {
-  border-color: rgba(243, 178, 77, 0.46);
+  border-color: rgba(var(--color-primary-rgb), 0.46);
 }
 
 .create-project-button:disabled {
@@ -96,7 +96,7 @@
 }
 
 .delete-project-button:hover {
-  border-color: rgba(219, 107, 84, 0.62);
+  border-color: rgba(var(--color-danger-rgb), 0.62);
   color: var(--color-danger);
 }
 
@@ -146,7 +146,7 @@
 }
 
 .remove-asset-button:hover {
-  border-color: rgba(219, 107, 84, 0.62);
+  border-color: rgba(var(--color-danger-rgb), 0.62);
   color: var(--color-danger);
 }
 
@@ -170,7 +170,7 @@
 }
 
 .aspect-ratio.is-active {
-  border-color: rgba(243, 178, 77, 0.52);
+  border-color: rgba(var(--color-primary-rgb), 0.52);
   color: var(--color-primary-strong);
-  background: rgba(243, 178, 77, 0.08);
+  background: rgba(var(--color-primary-rgb), 0.08);
 }

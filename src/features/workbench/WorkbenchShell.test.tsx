@@ -110,13 +110,24 @@ describe("WorkbenchShell", () => {
     expect(screen.getByTitle("撤销")).toBeDisabled();
     expect(screen.getByRole("region", { name: "素材导入" })).toHaveTextContent("MP4 / MOV");
     expect(screen.getByRole("region", { name: "Provider 设置" })).toHaveTextContent("Codex");
-    expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Codex 未配置");
+    expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Agent Runtime 未连接");
     expect(screen.getByRole("region", { name: "画面比例" })).toHaveTextContent("9:16");
     expect(screen.getByRole("region", { name: "Agent 指令" })).toHaveTextContent(
       "口播粗剪"
     );
     expect(screen.getByRole("region", { name: "轻量时间线" })).toHaveTextContent("视频结果");
     expect(screen.getByRole("region", { name: "轻量时间线" })).toHaveTextContent("字幕");
+  });
+
+  it("switches the review panel between media, transcript, and suggestions", async () => {
+    render(<WorkbenchShell />);
+
+    await waitFor(() => expect(screen.getByRole("region", { name: "素材导入" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("tab", { name: "字幕" }));
+    expect(screen.getByRole("region", { name: "字幕稿" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "建议" }));
+    expect(screen.getByRole("region", { name: "剪辑建议" })).toBeInTheDocument();
   });
 
   it("confirms before deleting project files from the start screen", async () => {

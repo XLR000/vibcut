@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { Clapperboard, Send, X } from "lucide-react";
+import { formatTime } from "../../shared/time/formatTime";
 import { useMediaStore } from "../import/mediaStore";
 import { useProjectStore } from "../projects/projectStore";
 import { useProviderStore } from "../providers/providerStore";
 import { useTranscriptStore } from "../transcript/transcriptStore";
+import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 import { AgentExecutionTree } from "./AgentExecutionTree";
 import { useAgentStore } from "./agentStore";
 
@@ -22,6 +24,10 @@ export function AgentPanel() {
     (asset) => asset.fileType === "video" && asset.id === transcriptMediaId
   ) ?? assets.find((asset) => asset.fileType === "video");
   const activeProvider = providers.find((provider) => provider.isDefault && provider.authStatus === "connected");
+  const timeline = useTimelineEditorStore((state) => state.timeline);
+  const selectedClipId = useTimelineEditorStore((state) => state.selectedClipId);
+  const selectClip = useTimelineEditorStore((state) => state.selectClip);
+  const selectedClip = timeline?.clips.find((clip) => clip.id === selectedClipId) ?? null;
 
   useEffect(() => {
     if (!project || !video) {
@@ -40,7 +46,11 @@ export function AgentPanel() {
   }, [project, run, start, status, transcript, video]);
 
   function runAnalysis() {
-    if (project && video) void start(project.id, video.id, instruction);
+    if (!project || !video) return;
+    const scopedInstruction = selectedClip
+      ? `${instruction}\n只处理时间线片段 ${selectedClip.position + 1}（${formatTime(selectedClip.sourceStartMs / 1_000)}–${formatTime(selectedClip.sourceEndMs / 1_000)}）。`
+      : instruction;
+    void start(project.id, video.id, scopedInstruction);
   }
 
   return (
@@ -52,6 +62,18 @@ export function AgentPanel() {
         </div>
         {run?.status === "succeeded" ? <span className="agent-summary">已生成建议</span> : null}
       </div>
+      {selectedClip ? (
+        <div className="agent-context" aria-label="当前 Agent 上下文">
+          <Clapperboard aria-hidden="true" size={14} />
+          <span>
+            片段 {selectedClip.position + 1} · {formatTime(selectedClip.sourceStartMs / 1_000)}–{formatTime(selectedClip.sourceEndMs / 1_000)}
+          </span>
+          <button onClick={() => selectClip(null)} title="移除上下文" type="button">
+            <X aria-hidden="true" size={13} />
+            <span className="sr-only">移除上下文</span>
+          </button>
+        </div>
+      ) : null}
       <textarea
         aria-label="剪辑目标"
         disabled={!project || !video}

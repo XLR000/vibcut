@@ -39,7 +39,7 @@ export function ProjectStartScreen() {
         {errorMessage ? <p className="project-error">{errorMessage}</p> : null}
 
         {recentProjects.length === 0 && status !== "loading" ? (
-          <p className="empty-recent">还没有项目。新建一个，别盯着空列表装深沉。</p>
+          <p className="empty-recent">还没有项目。新建一个项目开始剪辑。</p>
         ) : null}
 
         <ol>

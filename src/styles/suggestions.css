@@ -57,7 +57,7 @@
 }
 
 .segmented-control button.is-active {
-  background: rgba(243, 178, 77, 0.12);
+  background: rgba(var(--color-primary-rgb), 0.12);
   color: var(--color-primary-strong);
 }
 
