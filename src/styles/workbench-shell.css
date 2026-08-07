@@ -167,7 +167,7 @@
 
 .workspace {
   display: grid;
-  grid-template-rows: 64px minmax(260px, 1fr) 264px;
+  grid-template-rows: 64px 52px minmax(230px, 1fr) 264px;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -178,6 +178,91 @@
 .top-status {
   min-height: 52px;
   border-bottom: 1px solid var(--color-line);
+}
+
+.workflow-status-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.workflow-stage {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 46px;
+  border: 1px solid var(--color-line);
+  border-radius: 7px;
+  padding: 0 9px;
+  background: var(--color-surface);
+  color: var(--color-text-dim);
+  text-align: left;
+}
+
+.workflow-stage:hover,
+.workflow-stage[aria-current="step"] {
+  border-color: rgba(var(--color-primary-rgb), 0.38);
+}
+
+.workflow-stage[aria-current="step"] {
+  background: rgba(var(--color-primary-rgb), 0.055);
+}
+
+.stage-copy {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.stage-copy strong,
+.stage-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-copy strong {
+  color: var(--color-text);
+  font-size: 11px;
+}
+
+.stage-copy small {
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+.workflow-stage.is-done .stage-status-icon,
+.workflow-stage.is-ready .stage-status-icon {
+  color: var(--color-success);
+}
+
+.workflow-stage.is-ready {
+  border-color: color-mix(in srgb, var(--color-success) 34%, var(--color-line));
+}
+
+.workflow-stage.is-running .stage-status-icon {
+  color: var(--color-primary);
+}
+
+.workflow-stage.is-error .stage-kind-icon,
+.workflow-stage.is-error .stage-status-icon {
+  color: var(--color-danger);
+}
+
+.workflow-stage.is-cancelled .stage-kind-icon,
+.workflow-stage.is-cancelled .stage-status-icon {
+  color: var(--color-warning);
+}
+
+.is-spinning {
+  animation: workflow-spin 0.9s linear infinite;
+}
+
+@keyframes workflow-spin {
+  to { transform: rotate(360deg); }
 }
 
 .status-pills {

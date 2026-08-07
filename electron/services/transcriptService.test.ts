@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppDatabase, type AppDatabase } from "../db/client";
 import { MediaImportService } from "./mediaImportService";
 import { ProjectService } from "./projectService";
@@ -47,6 +47,8 @@ describe("TranscriptService", () => {
       filePaths: [videoPath, subtitlePath]
     });
     const service = new TranscriptService(database, () => 10, () => `transcript-${++index}`);
+    const onReady = vi.fn();
+    service.onReady(onReady);
 
     expect(() =>
       service.createFromSubtitle({
@@ -68,6 +70,7 @@ describe("TranscriptService", () => {
     });
 
     expect(transcript.segments).toHaveLength(2);
+    expect(onReady).toHaveBeenCalledWith(expect.objectContaining({ id: transcript.id }));
     expect(updated.text).toBe("你好，VibCut");
     expect(
       service.getMediaTranscript({ projectId: project.id, mediaAssetId: video.id })
@@ -102,6 +105,7 @@ describe("TranscriptService", () => {
       ]
     });
     expect(providerResult.id).toBe(transcript.id);
+    expect(onReady).toHaveBeenCalledTimes(1);
     expect(providerResult.segments.map((segment) => segment.text)).toEqual([
       "你好，VibCut",
       "世界"

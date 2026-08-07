@@ -1,5 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import type {
@@ -14,11 +15,26 @@ import { mediaAssets, transcriptSegments, transcripts } from "../db/schema";
 import { parseSubtitle } from "./subtitleParser";
 
 export class TranscriptService {
+  private readonly emitter = new EventEmitter();
+
   constructor(
     private readonly database: AppDatabase,
     private readonly now: () => number = Date.now,
     private readonly idFactory: () => string = randomUUID
   ) {}
+
+  onReady(listener: (transcript: TranscriptSummary) => void): () => void {
+    this.emitter.on("ready", listener);
+    return () => this.emitter.off("ready", listener);
+  }
+
+  listContexts(): Array<{ projectId: string; mediaAssetId: string; transcriptId: string }> {
+    return this.database.db.select({
+      projectId: transcripts.projectId,
+      mediaAssetId: transcripts.mediaAssetId,
+      transcriptId: transcripts.id
+    }).from(transcripts).all();
+  }
 
   createFromSubtitle(input: CreateTranscriptFromSubtitleInput): TranscriptSummary {
     const subtitleAsset = this.database.db.select().from(mediaAssets)
@@ -68,7 +84,7 @@ export class TranscriptService {
         }).run();
       });
     });
-    return this.requireTranscript(input);
+    return this.emitReady(this.requireTranscript(input));
   }
 
   createFromProvider(input: {
@@ -124,7 +140,7 @@ export class TranscriptService {
         }).run();
       });
     });
-    return this.requireTranscript(input);
+    return this.emitReady(this.requireTranscript(input));
   }
 
   getMediaTranscript(input: GetTranscriptInput): TranscriptSummary | null {
@@ -170,6 +186,11 @@ export class TranscriptService {
   private requireTranscript(input: GetTranscriptInput): TranscriptSummary {
     const transcript = this.getMediaTranscript(input);
     if (!transcript) throw new Error("字幕稿创建失败");
+    return transcript;
+  }
+
+  private emitReady(transcript: TranscriptSummary): TranscriptSummary {
+    this.emitter.emit("ready", transcript);
     return transcript;
   }
 

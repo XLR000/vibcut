@@ -23,6 +23,8 @@ import type { TranscriptService } from "../transcriptService";
 import type { AgentRuntime } from "./agentRuntime";
 
 const DEFAULT_ANALYSIS_TIMEOUT_MS = 15 * 60 * 1_000;
+export const DEFAULT_AGENT_INSTRUCTION = "整理成节奏紧凑、能直接发布的口播视频";
+export const INTERRUPTED_RUN_MESSAGE = "应用已重启，Agent 分析已中断，请重试";
 const STEP_DEFINITIONS: Array<{ key: AgentStepKey; label: string }> = [
   { key: "transcript", label: "转写就绪" },
   { key: "skill", label: "选择 Skill" },
@@ -121,6 +123,20 @@ export class AgentRunService {
 
     queueMicrotask(() => void this.execute(runId));
     return this.getState(input);
+  }
+
+  ensureDefault(input: GetAgentStateInput): AgentStateSnapshot {
+    const transcript = this.options.transcriptService.getMediaTranscript(input);
+    if (!transcript) return this.getState(input);
+    const current = this.getState(input);
+    if (current.run?.transcriptId === transcript.id) {
+      const status = current.run.status;
+      const reusable = status === "queued" || status === "running" || status === "succeeded"
+        || status === "cancelled"
+        || (status === "failed" && current.run.errorMessage !== INTERRUPTED_RUN_MESSAGE);
+      if (reusable) return current;
+    }
+    return this.start({ ...input, instruction: DEFAULT_AGENT_INSTRUCTION });
   }
 
   cancel(runId: string): AgentStateSnapshot {
@@ -267,7 +283,7 @@ export class AgentRunService {
     const interrupted = this.options.database.db.select().from(agentRuns)
       .where(inArray(agentRuns.status, ["queued", "running"])).all();
     interrupted.forEach((run) =>
-      this.finishRun(run, "failed", "应用已重启，Agent 分析已中断，请重试")
+      this.finishRun(run, "failed", INTERRUPTED_RUN_MESSAGE)
     );
   }
 

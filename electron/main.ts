@@ -26,6 +26,7 @@ import { TransformersWhisperProvider } from "./services/transcription/transforme
 import { TranscriptionService } from "./services/transcription/transcriptionService";
 import { TranscriptionTaskQueue } from "./services/transcription/transcriptionTaskQueue";
 import { TimelineService } from "./services/timelineService";
+import { WorkflowCoordinator } from "./services/workflowCoordinator";
 
 const isDev = !app.isPackaged;
 
@@ -39,6 +40,7 @@ protocol.registerSchemesAsPrivileged([
 let mainWindow: BrowserWindow | null = null;
 let projectService: ProjectService | null = null;
 let database: AppDatabase | null = null;
+let workflowCoordinator: WorkflowCoordinator | null = null;
 
 if (process.env.VIBCUT_USER_DATA_DIR) {
   app.setPath("userData", path.resolve(process.env.VIBCUT_USER_DATA_DIR));
@@ -51,7 +53,7 @@ async function createMainWindow(): Promise<void> {
     minWidth: 1180,
     minHeight: 760,
     title: "VibCut",
-    backgroundColor: "#111111",
+    backgroundColor: "#f3f5f7",
     titleBarStyle: "hiddenInset",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -134,6 +136,12 @@ app.whenReady().then(async () => {
       })
     ]
   );
+  workflowCoordinator = new WorkflowCoordinator({
+    transcripts: transcriptService,
+    agentRuns: agentRunService,
+    onError: (error) => console.warn("Workflow coordination failed.", error)
+  });
+  workflowCoordinator.start();
 
   registerProjectHandlers(projectService);
   registerMediaHandlers(mediaImportService);
@@ -178,5 +186,6 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  workflowCoordinator?.stop();
   database?.sqlite.close();
 });

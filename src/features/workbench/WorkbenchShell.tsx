@@ -30,6 +30,7 @@ import {
   subscribeToTranscriptionTasks,
   useTranscriptStore
 } from "../transcript/transcriptStore";
+import { WorkflowStatusBar, type WorkflowDestination } from "./WorkflowStatusBar";
 
 const navItems = [
   { label: "Agent", icon: Bot, active: true, title: "Agent（当前面板）" },
@@ -39,7 +40,7 @@ const navItems = [
   { label: "设置", icon: Settings, active: false, title: "设置（暂未开放）" }
 ];
 
-type ReviewTab = "suggestions" | "transcript" | "media";
+type ReviewTab = WorkflowDestination;
 
 const reviewTabs: Array<{ id: ReviewTab; label: string; icon: typeof ListChecks }> = [
   { id: "suggestions", label: "建议", icon: ListChecks },
@@ -124,6 +125,8 @@ export function WorkbenchShell() {
           </div>
           <ProviderStatusCard />
         </header>
+
+        <WorkflowStatusBar onNavigate={setReviewTab} />
 
         <VideoPreviewStage />
         <LightTimeline />

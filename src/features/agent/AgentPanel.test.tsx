@@ -72,13 +72,16 @@ beforeEach(() => {
 });
 
 describe("AgentPanel", () => {
-  it("automatically starts the default workflow after the transcript is ready", async () => {
+  it("leaves automatic workflow ownership to the main process", async () => {
     const getState = vi.fn().mockResolvedValue(snapshot(null));
     const start = vi.fn().mockResolvedValue(snapshot("queued"));
     setAgentApi(getState, start);
 
     render(<AgentPanel />);
 
+    await waitFor(() => expect(getState).toHaveBeenCalled());
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "生成建议" }));
     await waitFor(() => expect(start).toHaveBeenCalledWith({
       projectId: "project-1",
       mediaAssetId: "video-1",
@@ -138,8 +141,8 @@ describe("AgentPanel", () => {
     setAgentApi(getState, start);
 
     render(<AgentPanel />);
-    await waitFor(() => expect(start).toHaveBeenCalled());
-    start.mockClear();
+    await waitFor(() => expect(getState).toHaveBeenCalled());
+    expect(start).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("剪辑目标"), { target: { value: "再紧一点" } });
     fireEvent.click(screen.getByRole("button", { name: "生成建议" }));
 

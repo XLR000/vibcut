@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Clapperboard, Send, X } from "lucide-react";
 import { formatTime } from "../../shared/time/formatTime";
 import { useMediaStore } from "../import/mediaStore";
@@ -13,7 +13,6 @@ const DEFAULT_INSTRUCTION = "整理成节奏紧凑、能直接发布的口播视
 
 export function AgentPanel() {
   const [instruction, setInstruction] = useState(DEFAULT_INSTRUCTION);
-  const autoStarted = useRef(new Set<string>());
   const project = useProjectStore((state) => state.currentProject);
   const assets = useMediaStore((state) => state.assets);
   const transcript = useTranscriptStore((state) => state.transcript);
@@ -36,14 +35,6 @@ export function AgentPanel() {
     }
     void load(project.id, video.id);
   }, [clear, load, project, video]);
-
-  useEffect(() => {
-    if (!project || !video || !transcript || status !== "ready" || run) return;
-    const key = `${project.id}:${video.id}:${transcript.updatedAt}`;
-    if (autoStarted.current.has(key)) return;
-    autoStarted.current.add(key);
-    void start(project.id, video.id, DEFAULT_INSTRUCTION);
-  }, [project, run, start, status, transcript, video]);
 
   function runAnalysis() {
     if (!project || !video) return;

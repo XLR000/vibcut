@@ -58,6 +58,41 @@ describe("AgentRunService", () => {
     }));
   });
 
+  it("reuses the default run for the same transcript", async () => {
+    const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const service = createService({ analyze });
+
+    const first = service.ensureDefault({ projectId: "project-1", mediaAssetId: "video-1" });
+    const second = service.ensureDefault({ projectId: "project-1", mediaAssetId: "video-1" });
+
+    expect(second.run?.id).toBe(first.run?.id);
+    await vi.waitFor(() => expect(service.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("succeeded"));
+    const third = service.ensureDefault({ projectId: "project-1", mediaAssetId: "video-1" });
+    expect(third.run?.id).toBe(first.run?.id);
+    expect(analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not automatically restart a cancelled default run", async () => {
+    const analyze = vi.fn(({ signal }: { signal?: AbortSignal }) =>
+      new Promise<never>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("cancelled")), { once: true });
+      })
+    );
+    const service = createService({ analyze });
+    const initial = service.ensureDefault({ projectId: "project-1", mediaAssetId: "video-1" });
+    await vi.waitFor(() => expect(analyze).toHaveBeenCalled());
+    service.cancel(initial.run!.id);
+
+    const ensured = service.ensureDefault({ projectId: "project-1", mediaAssetId: "video-1" });
+
+    expect(ensured.run?.id).toBe(initial.run?.id);
+    expect(ensured.run?.status).toBe("cancelled");
+    expect(analyze).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps previous suggestions when a connected provider fails", async () => {
     const service = createService(new AgentRuntime(createPlaceholderProviderAdapters()));
     service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "去停顿" });
@@ -90,6 +125,10 @@ describe("AgentRunService", () => {
     const failed = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
     expect(failed.run?.errorMessage).toContain("Codex Agent 尚未连接");
     expect(failed.suggestions).toEqual(previousSuggestions);
+    expect(service.ensureDefault({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.id).toBe(failed.run?.id);
   });
 
   it("cancels an active run without replacing suggestions", async () => {
@@ -174,6 +213,36 @@ describe("AgentRunService", () => {
       errorMessage: "应用已重启，Agent 分析已中断，请重试"
     }));
     expect(state.run?.steps[0].status).toBe("failed");
+  });
+
+  it("resumes an interrupted persisted run once through ensureDefault", async () => {
+    database.db.insert(agentRuns).values({
+      id: "run-interrupted",
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      transcriptId: "transcript-1",
+      instruction: "分析",
+      providerType: null,
+      skillName: "内置口播粗剪",
+      status: "running",
+      errorMessage: null,
+      createdAt: 1,
+      updatedAt: 1,
+      completedAt: null
+    }).run();
+    const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const service = createService({ analyze });
+
+    const resumed = service.ensureDefault({ projectId: "project-1", mediaAssetId: "video-1" });
+
+    expect(resumed.run?.id).not.toBe("run-interrupted");
+    await vi.waitFor(() => expect(service.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("succeeded"));
+    const ensured = service.ensureDefault({ projectId: "project-1", mediaAssetId: "video-1" });
+    expect(ensured.run?.id).toBe(resumed.run?.id);
+    expect(analyze).toHaveBeenCalledTimes(1);
   });
 });
 
