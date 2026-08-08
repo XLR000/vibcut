@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "talking-head-baseline-zh",
+  "durationMs": 12000,
+  "annotations": [
+    { "startMs": 0, "endMs": 4000, "label": "keep", "text": "今天分享三个让口播更紧凑的方法" },
+    { "startMs": 4000, "endMs": 4800, "label": "remove", "text": "停顿" },
+    { "startMs": 4800, "endMs": 8800, "label": "keep", "text": "第一是先说结论，再补充理由" },
+    { "startMs": 8800, "endMs": 9400, "label": "remove", "text": "嗯，就是" },
+    { "startMs": 9400, "endMs": 12000, "label": "keep", "text": "这样观众更容易跟上表达" }
+  ],
+  "suggestions": [
+    { "startMs": 4000, "endMs": 4800, "riskLevel": "low", "expectedRiskLevel": "low", "selected": true },
+    { "startMs": 8800, "endMs": 9400, "riskLevel": "low", "expectedRiskLevel": "low", "selected": true },
+    { "startMs": 11600, "endMs": 12000, "riskLevel": "high", "expectedRiskLevel": "high", "selected": false }
+  ],
+  "captionSyncToleranceMs": 100,
+  "captionChecks": [
+    {
+      "text": "今天分享三个让口播更紧凑的方法",
+      "actual": { "startMs": 20, "endMs": 3980 },
+      "expected": { "startMs": 0, "endMs": 4000 }
+    },
+    {
+      "text": "第一是先说结论，再补充理由",
+      "actual": { "startMs": 4840, "endMs": 8760 },
+      "expected": { "startMs": 4800, "endMs": 8800 }
+    },
+    {
+      "text": "这样观众更容易跟上表达",
+      "actual": { "startMs": 9430, "endMs": 11960 },
+      "expected": { "startMs": 9400, "endMs": 12000 }
+    }
+  ]
+}

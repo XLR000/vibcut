@@ -1,0 +1,26 @@
+appId: com.vibcut.desktop
+productName: VibCut
+asar: true
+electronDist: node_modules/electron/dist
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+asarUnpack:
+  - node_modules/@ffmpeg-installer/**/*
+  - node_modules/@ffprobe-installer/**/*
+  - node_modules/@huggingface/transformers/**/*
+  - node_modules/better-sqlite3/**/*
+  - node_modules/onnxruntime-node/**/*
+  - node_modules/sharp/**/*
+mac:
+  category: public.app-category.video
+  minimumSystemVersion: 13.0.0
+  identity: null
+  forceCodeSigning: false
+  target:
+    - target: dir
+      arch:
+        - arm64
