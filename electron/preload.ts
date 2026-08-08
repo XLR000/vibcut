@@ -88,6 +88,19 @@ const vibcutApi = {
     getState: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.CROP_SETTINGS_GET, input),
     update: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.CROP_SETTINGS_UPDATE, input)
   },
+  exports: {
+    selectPath: (input?: unknown) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_SELECT_PATH, input),
+    start: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_START, input),
+    list: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_LIST, input),
+    cancel: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_CANCEL, input),
+    retry: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_RETRY, input),
+    openLocation: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_OPEN_LOCATION, input),
+    onUpdated: (callback: (job: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, job: unknown) => callback(job);
+      ipcRenderer.on(IPC_CHANNELS.EXPORT_UPDATED, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.EXPORT_UPDATED, listener);
+    }
+  },
   skills: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.SKILL_LIST),
     import: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.SKILL_IMPORT, input),

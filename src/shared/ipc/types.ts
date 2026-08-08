@@ -57,6 +57,14 @@ import type {
   SkillDetail,
   UpdateSkillInput
 } from "../skills/types";
+import type {
+  ExportJobActionInput,
+  ExportJobSummary,
+  ListExportJobsInput,
+  SelectExportPathInput,
+  SelectExportPathResult,
+  StartExportInput
+} from "../export/types";
 
 export interface AppStatus {
   name: string;
@@ -142,6 +150,16 @@ export interface SkillApi {
   uninstall: (skillId: string) => Promise<void>;
 }
 
+export interface ExportApi {
+  selectPath: (input?: SelectExportPathInput) => Promise<SelectExportPathResult>;
+  start: (input: StartExportInput) => Promise<ExportJobSummary>;
+  list: (input: ListExportJobsInput) => Promise<ExportJobSummary[]>;
+  cancel: (input: ExportJobActionInput) => Promise<ExportJobSummary>;
+  retry: (input: ExportJobActionInput) => Promise<ExportJobSummary>;
+  openLocation: (input: ExportJobActionInput) => Promise<void>;
+  onUpdated: (callback: (job: ExportJobSummary) => void) => () => void;
+}
+
 export interface VibCutApi {
   getAppStatus: () => Promise<AppStatus>;
   projects: ProjectApi;
@@ -152,6 +170,7 @@ export interface VibCutApi {
   timeline?: TimelineApi;
   subtitleTracks?: SubtitleTrackApi;
   cropSettings?: CropSettingsApi;
+  exports?: ExportApi;
   skills?: SkillApi;
   providers: ProviderApi;
 }

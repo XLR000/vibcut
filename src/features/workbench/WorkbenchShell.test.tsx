@@ -112,7 +112,7 @@ describe("WorkbenchShell", () => {
     expect(screen.getByTitle("Agent")).toBeEnabled();
     expect(screen.getByTitle("素材（暂未开放）")).toBeDisabled();
     expect(screen.getByTitle("Skills")).toBeEnabled();
-    expect(screen.getByTitle("导出（暂未开放）")).toBeDisabled();
+    expect(screen.getByTitle("导出")).toBeEnabled();
     expect(screen.getByTitle("设置（暂未开放）")).toBeDisabled();
     expect(screen.getByTitle("折叠面板（暂未开放）")).toBeDisabled();
     expect(screen.getByTitle("播放")).toBeDisabled();

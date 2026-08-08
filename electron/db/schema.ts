@@ -271,6 +271,37 @@ export const editVersions = sqliteTable("edit_versions", {
   updatedAt: integer("updated_at").notNull()
 });
 
+export const exportJobs = sqliteTable("export_jobs", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mediaAssetId: text("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  timelineId: text("timeline_id").notNull().references(() => timelines.id, { onDelete: "cascade" }),
+  status: text("status", {
+    enum: ["queued", "running", "succeeded", "failed", "cancelled"]
+  }).notNull(),
+  resolution: text("resolution", {
+    enum: ["1080p", "4k", "source", "custom"]
+  }).notNull(),
+  aspectRatio: text("aspect_ratio", { enum: ["16:9", "9:16", "1:1"] }).notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  includeSubtitles: integer("include_subtitles").notNull(),
+  outputPath: text("output_path").notNull(),
+  renderSnapshotJson: text("render_snapshot_json").notNull(),
+  progress: integer("progress").notNull(),
+  phase: text("phase", {
+    enum: ["preparing", "rendering", "finalizing", "completed"]
+  }).notNull(),
+  message: text("message").notNull(),
+  errorMessage: text("error_message"),
+  elapsedMs: integer("elapsed_ms").notNull(),
+  estimatedRemainingMs: integer("estimated_remaining_ms"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  startedAt: integer("started_at"),
+  completedAt: integer("completed_at")
+});
+
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 export type RecentProjectRow = typeof recentProjects.$inferSelect;
@@ -291,3 +322,4 @@ export type ClipSuggestionRow = typeof clipSuggestions.$inferSelect;
 export type TimelineRow = typeof timelines.$inferSelect;
 export type TimelineClipRow = typeof timelineClips.$inferSelect;
 export type EditVersionRow = typeof editVersions.$inferSelect;
+export type ExportJobRow = typeof exportJobs.$inferSelect;

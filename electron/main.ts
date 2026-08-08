@@ -12,6 +12,7 @@ import { registerProviderHandlers } from "./ipc/providerHandlers";
 import { registerTranscriptionHandlers } from "./ipc/transcriptionHandlers";
 import { registerTimelineHandlers } from "./ipc/timelineHandlers";
 import { registerSkillHandlers } from "./ipc/skillHandlers";
+import { registerExportHandlers } from "./ipc/exportHandlers";
 import { FfmpegService } from "./services/ffmpegService";
 import { MediaImportService } from "./services/mediaImportService";
 import { MediaTaskQueue } from "./services/mediaTaskQueue";
@@ -34,6 +35,9 @@ import { CropSettingsService } from "./services/cropSettingsService";
 import { SkillPackageService } from "./services/skills/skillPackageService";
 import { SkillSelector } from "./services/skills/skillSelector";
 import { SkillPermissionService } from "./services/skills/skillPermissionService";
+import { ExportJobRepository } from "./services/export/exportJobRepository";
+import { FfmpegExportRenderer } from "./services/export/exportRenderer";
+import { ExportService } from "./services/export/exportService";
 
 const isDev = !app.isPackaged;
 
@@ -123,6 +127,13 @@ app.whenReady().then(async () => {
     undefined,
     subtitleTrackService
   );
+  const exportService = new ExportService({
+    repository: new ExportJobRepository(database),
+    timelineService,
+    mediaImportService,
+    cropSettingsService,
+    renderer: new FfmpegExportRenderer()
+  });
   const suggestionService = new SuggestionService(database);
   const skillPackageService = new SkillPackageService(database, appDataDir);
   const skillPermissionService = new SkillPermissionService(database);
@@ -172,6 +183,7 @@ app.whenReady().then(async () => {
   registerTimelineHandlers(timelineService);
   registerPresentationHandlers(subtitleTrackService, cropSettingsService);
   registerSkillHandlers(skillPackageService);
+  registerExportHandlers(exportService);
   registerTranscriptionHandlers(
     transcriptService,
     transcriptionService,

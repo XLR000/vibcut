@@ -333,4 +333,35 @@ CREATE TABLE IF NOT EXISTS edit_versions (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_edit_versions_sequence
   ON edit_versions(timeline_id, sequence);
+
+CREATE TABLE IF NOT EXISTS export_jobs (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  timeline_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  resolution TEXT NOT NULL,
+  aspect_ratio TEXT NOT NULL,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  include_subtitles INTEGER NOT NULL,
+  output_path TEXT NOT NULL,
+  render_snapshot_json TEXT NOT NULL,
+  progress INTEGER NOT NULL,
+  phase TEXT NOT NULL,
+  message TEXT NOT NULL,
+  error_message TEXT,
+  elapsed_ms INTEGER NOT NULL,
+  estimated_remaining_ms INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  started_at INTEGER,
+  completed_at INTEGER,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE,
+  FOREIGN KEY (timeline_id) REFERENCES timelines(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_export_jobs_project_media
+  ON export_jobs(project_id, media_asset_id, updated_at);
 `;

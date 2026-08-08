@@ -35,12 +35,14 @@ import {
   useTranscriptStore
 } from "../transcript/transcriptStore";
 import { WorkflowStatusBar, type WorkflowDestination } from "./WorkflowStatusBar";
+import { ExportPanel } from "../export/ExportPanel";
+import { subscribeToExportJobs, useExportStore } from "../export/exportStore";
 
 const navItems = [
   { id: "agent", label: "Agent", icon: Bot, enabled: true },
   { id: "media", label: "素材", icon: FolderOpen, enabled: false },
   { id: "skills", label: "Skills", icon: Sparkles, enabled: true },
-  { id: "export", label: "导出", icon: Download, enabled: false },
+  { id: "export", label: "导出", icon: Download, enabled: true },
   { id: "settings", label: "设置", icon: Settings, enabled: false }
 ];
 
@@ -53,7 +55,7 @@ const reviewTabs: Array<{ id: ReviewTab; label: string; icon: typeof ListChecks 
 ];
 
 export function WorkbenchShell() {
-  const [sidePanel, setSidePanel] = useState<"agent" | "skills">("agent");
+  const [sidePanel, setSidePanel] = useState<"agent" | "skills" | "export">("agent");
   const [reviewTab, setReviewTab] = useState<ReviewTab>("media");
   const currentProject = useProjectStore((state) => state.currentProject);
   const currentProjectId = currentProject?.id;
@@ -72,10 +74,12 @@ export function WorkbenchShell() {
   const clearSubtitleTrack = useSubtitleTrackStore((state) => state.clear);
   const loadSubtitleTrack = useSubtitleTrackStore((state) => state.load);
   const loadSkills = useSkillStore((state) => state.load);
+  const clearExports = useExportStore((state) => state.clear);
 
   useEffect(() => subscribeToMediaTasks(), []);
   useEffect(() => subscribeToTranscriptionTasks(), []);
   useEffect(() => subscribeToAgentState(), []);
+  useEffect(() => subscribeToExportJobs(), []);
   useEffect(() => { void loadSkills(); }, [loadSkills]);
 
   useEffect(() => {
@@ -86,6 +90,7 @@ export function WorkbenchShell() {
       clearAgent();
       clearCropSettings();
       clearSubtitleTrack();
+      clearExports();
       return;
     }
 
@@ -98,6 +103,7 @@ export function WorkbenchShell() {
     clearSubtitleTrack,
     clearTasks,
     clearTranscript,
+    clearExports,
     currentProjectId,
     loadProjectAssets,
     loadTasks
@@ -131,7 +137,7 @@ export function WorkbenchShell() {
                 className={active ? "rail-button is-active" : "rail-button"}
                 disabled={!item.enabled}
                 key={item.label}
-                onClick={() => item.enabled && setSidePanel(item.id as "agent" | "skills")}
+                onClick={() => item.enabled && setSidePanel(item.id as "agent" | "skills" | "export")}
                 title={item.enabled ? item.label : `${item.label}（暂未开放）`}
                 type="button"
               >
@@ -143,11 +149,11 @@ export function WorkbenchShell() {
         </nav>
       </aside>
 
-      <section className="side-panel" aria-label="Agent 面板">
+      <section className="side-panel" aria-label="功能面板">
         <header className="panel-header">
           <div>
-            <p className="eyebrow">{sidePanel === "agent" ? "VibCut Agent" : "能力管理"}</p>
-            <h1>{sidePanel === "agent" ? "口播成片" : "Skills"}</h1>
+            <p className="eyebrow">{sidePanel === "agent" ? "VibCut Agent" : sidePanel === "skills" ? "能力管理" : "本地渲染"}</p>
+            <h1>{sidePanel === "agent" ? "口播成片" : sidePanel === "skills" ? "Skills" : "导出"}</h1>
           </div>
           <button className="icon-button" disabled title="折叠面板（暂未开放）" type="button">
             <PanelLeftClose aria-hidden="true" size={18} />
@@ -156,7 +162,9 @@ export function WorkbenchShell() {
         </header>
 
         {sidePanel === "agent" && !currentProject ? <ProjectStartScreen /> : null}
-        {sidePanel === "agent" ? <AgentPanel /> : <SkillPanel />}
+        {sidePanel === "agent" ? <AgentPanel /> : null}
+        {sidePanel === "skills" ? <SkillPanel /> : null}
+        {sidePanel === "export" ? <ExportPanel /> : null}
       </section>
 
       <section className="workspace" aria-label="剪辑工作区">
