@@ -1,8 +1,10 @@
 import type { ProviderType } from "../providers/types";
+import type { SkillInvocationSummary } from "../skills/types";
 
 export type AgentRunStatus =
   | "queued"
   | "running"
+  | "awaiting_permission"
   | "succeeded"
   | "failed"
   | "cancelled";
@@ -13,7 +15,7 @@ export type AgentStepKey =
   | "skill"
   | "suggestions";
 
-export type AgentStepStatus = AgentRunStatus;
+export type AgentStepStatus = Exclude<AgentRunStatus, "awaiting_permission">;
 
 export type AnalysisKind = "pause" | "repetition" | "filler" | "redundancy";
 export type SuggestionRiskLevel = "low" | "medium" | "high";
@@ -74,6 +76,7 @@ export interface AgentStateSnapshot {
   mediaAssetId: string;
   run: AgentRunSummary | null;
   suggestions: ClipSuggestionSummary[];
+  permissionRequest?: SkillInvocationSummary | null;
 }
 
 export interface GetAgentStateInput {
@@ -83,6 +86,7 @@ export interface GetAgentStateInput {
 
 export interface StartAgentRunInput extends GetAgentStateInput {
   instruction: string;
+  skillId?: string;
 }
 
 export interface UpdateSuggestionInput {

@@ -125,6 +125,24 @@ export const cropSettings = sqliteTable("crop_settings", {
   updatedAt: integer("updated_at").notNull()
 });
 
+export const skillPackages = sqliteTable("skill_packages", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  version: text("version"),
+  sourceType: text("source_type", { enum: ["directory", "archive"] }).notNull(),
+  installPath: text("install_path").notNull(),
+  manifestJson: text("manifest_json").notNull(),
+  permissionsJson: text("permissions_json").notNull(),
+  blockedActionsJson: text("blocked_actions_json").notNull(),
+  fileTreeJson: text("file_tree_json").notNull(),
+  enabled: integer("enabled").notNull(),
+  hasScripts: integer("has_scripts").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  deletedAt: integer("deleted_at")
+});
+
 export const agentRuns = sqliteTable("agent_runs", {
   id: text("id").primaryKey(),
   projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
@@ -136,7 +154,7 @@ export const agentRuns = sqliteTable("agent_runs", {
   }),
   skillName: text("skill_name").notNull(),
   status: text("status", {
-    enum: ["queued", "running", "succeeded", "failed", "cancelled"]
+    enum: ["queued", "running", "awaiting_permission", "succeeded", "failed", "cancelled"]
   }).notNull(),
   errorMessage: text("error_message"),
   createdAt: integer("created_at").notNull(),
@@ -160,6 +178,26 @@ export const agentRunSteps = sqliteTable("agent_run_steps", {
   endedAt: integer("ended_at"),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull()
+});
+
+export const skillInvocations = sqliteTable("skill_invocations", {
+  id: text("id").primaryKey(),
+  runId: text("run_id").notNull().references(() => agentRuns.id, { onDelete: "cascade" }),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mediaAssetId: text("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  skillPackageId: text("skill_package_id").references(() => skillPackages.id, { onDelete: "set null" }),
+  skillName: text("skill_name").notNull(),
+  skillContent: text("skill_content").notNull(),
+  triggerType: text("trigger_type", { enum: ["explicit", "automatic", "builtin"] }).notNull(),
+  status: text("status", {
+    enum: ["awaiting_permission", "running", "succeeded", "denied", "blocked", "failed", "cancelled"]
+  }).notNull(),
+  permissionsJson: text("permissions_json").notNull(),
+  blockedActionsJson: text("blocked_actions_json").notNull(),
+  permissionGranted: integer("permission_granted"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  endedAt: integer("ended_at")
 });
 
 export const analysisResults = sqliteTable("analysis_results", {
@@ -244,8 +282,10 @@ export type TranscriptSegmentRow = typeof transcriptSegments.$inferSelect;
 export type SubtitleTrackRow = typeof subtitleTracks.$inferSelect;
 export type SubtitleCueRow = typeof subtitleCues.$inferSelect;
 export type CropSettingsRow = typeof cropSettings.$inferSelect;
+export type SkillPackageRow = typeof skillPackages.$inferSelect;
 export type AgentRunRow = typeof agentRuns.$inferSelect;
 export type AgentRunStepRow = typeof agentRunSteps.$inferSelect;
+export type SkillInvocationRow = typeof skillInvocations.$inferSelect;
 export type AnalysisResultRow = typeof analysisResults.$inferSelect;
 export type ClipSuggestionRow = typeof clipSuggestions.$inferSelect;
 export type TimelineRow = typeof timelines.$inferSelect;

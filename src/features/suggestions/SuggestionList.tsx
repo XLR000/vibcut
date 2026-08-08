@@ -124,7 +124,7 @@ export function SuggestionList() {
         ))}
         {visibleSuggestions.length === 0 ? (
           <p className="suggestion-empty">
-            {run?.status === "running" || run?.status === "queued"
+            {run?.status === "running" || run?.status === "queued" || run?.status === "awaiting_permission"
               ? "Agent 正在分析字幕并生成建议。"
               : run?.status === "succeeded"
                 ? "未发现当前筛选条件下的可删内容。"

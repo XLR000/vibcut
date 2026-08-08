@@ -8,6 +8,7 @@ import { useProviderStore } from "../providers/providerStore";
 import { useTimelineStore } from "../timeline/timelineStore";
 import type { MediaAssetSummary } from "../../shared/media/types";
 import { createAsset, createProject, createTask } from "./workbenchTestFixtures";
+import { useSkillStore } from "../skills/skillStore";
 
 beforeEach(() => {
   useProjectStore.setState({
@@ -35,6 +36,7 @@ beforeEach(() => {
     status: "idle",
     errorMessage: null
   });
+  useSkillStore.setState({ skills: [], selected: null, status: "idle", errorMessage: null });
 
   window.vibcut = {
     getAppStatus: vi.fn(),
@@ -84,6 +86,13 @@ beforeEach(() => {
         }
       ]),
       saveDefault: vi.fn()
+    },
+    skills: {
+      list: vi.fn().mockResolvedValue([]),
+      import: vi.fn().mockResolvedValue(null),
+      getDetail: vi.fn(),
+      update: vi.fn(),
+      uninstall: vi.fn()
     }
   };
   vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -100,9 +109,9 @@ describe("WorkbenchShell", () => {
     await waitFor(() => expect(window.vibcut?.projects.listRecent).toHaveBeenCalled());
     await waitFor(() => expect(window.vibcut?.providers.list).toHaveBeenCalled());
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
-    expect(screen.getByTitle("Agent（当前面板）")).toBeDisabled();
+    expect(screen.getByTitle("Agent")).toBeEnabled();
     expect(screen.getByTitle("素材（暂未开放）")).toBeDisabled();
-    expect(screen.getByTitle("Skills（暂未开放）")).toBeDisabled();
+    expect(screen.getByTitle("Skills")).toBeEnabled();
     expect(screen.getByTitle("导出（暂未开放）")).toBeDisabled();
     expect(screen.getByTitle("设置（暂未开放）")).toBeDisabled();
     expect(screen.getByTitle("折叠面板（暂未开放）")).toBeDisabled();
@@ -116,6 +125,8 @@ describe("WorkbenchShell", () => {
     expect(screen.getByRole("region", { name: "Agent 指令" })).toHaveTextContent(
       "口播粗剪"
     );
+    fireEvent.click(screen.getByTitle("Skills"));
+    expect(screen.getByRole("region", { name: "Skills 管理" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "轻量时间线" })).toHaveTextContent("视频结果");
     expect(screen.getByRole("region", { name: "轻量时间线" })).toHaveTextContent("字幕");
   });

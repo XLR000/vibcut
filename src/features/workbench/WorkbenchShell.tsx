@@ -28,6 +28,8 @@ import { LightTimeline } from "../timeline/LightTimeline";
 import { TranscriptPanel } from "../transcript/TranscriptPanel";
 import { SuggestionList } from "../suggestions/SuggestionList";
 import { useSubtitleTrackStore } from "../subtitles/subtitleTrackStore";
+import { SkillPanel } from "../skills/SkillPanel";
+import { useSkillStore } from "../skills/skillStore";
 import {
   subscribeToTranscriptionTasks,
   useTranscriptStore
@@ -35,11 +37,11 @@ import {
 import { WorkflowStatusBar, type WorkflowDestination } from "./WorkflowStatusBar";
 
 const navItems = [
-  { label: "Agent", icon: Bot, active: true, title: "Agent（当前面板）" },
-  { label: "素材", icon: FolderOpen, active: false, title: "素材（暂未开放）" },
-  { label: "Skills", icon: Sparkles, active: false, title: "Skills（暂未开放）" },
-  { label: "导出", icon: Download, active: false, title: "导出（暂未开放）" },
-  { label: "设置", icon: Settings, active: false, title: "设置（暂未开放）" }
+  { id: "agent", label: "Agent", icon: Bot, enabled: true },
+  { id: "media", label: "素材", icon: FolderOpen, enabled: false },
+  { id: "skills", label: "Skills", icon: Sparkles, enabled: true },
+  { id: "export", label: "导出", icon: Download, enabled: false },
+  { id: "settings", label: "设置", icon: Settings, enabled: false }
 ];
 
 type ReviewTab = WorkflowDestination;
@@ -51,6 +53,7 @@ const reviewTabs: Array<{ id: ReviewTab; label: string; icon: typeof ListChecks 
 ];
 
 export function WorkbenchShell() {
+  const [sidePanel, setSidePanel] = useState<"agent" | "skills">("agent");
   const [reviewTab, setReviewTab] = useState<ReviewTab>("media");
   const currentProject = useProjectStore((state) => state.currentProject);
   const currentProjectId = currentProject?.id;
@@ -68,10 +71,12 @@ export function WorkbenchShell() {
   const loadCropSettings = useCropSettingsStore((state) => state.load);
   const clearSubtitleTrack = useSubtitleTrackStore((state) => state.clear);
   const loadSubtitleTrack = useSubtitleTrackStore((state) => state.load);
+  const loadSkills = useSkillStore((state) => state.load);
 
   useEffect(() => subscribeToMediaTasks(), []);
   useEffect(() => subscribeToTranscriptionTasks(), []);
   useEffect(() => subscribeToAgentState(), []);
+  useEffect(() => { void loadSkills(); }, [loadSkills]);
 
   useEffect(() => {
     if (!currentProjectId) {
@@ -120,12 +125,14 @@ export function WorkbenchShell() {
         <nav className="rail-nav" aria-label="主导航">
           {navItems.map((item) => {
             const Icon = item.icon;
+            const active = item.id === sidePanel;
             return (
               <button
-                className={item.active ? "rail-button is-active" : "rail-button"}
-                disabled
+                className={active ? "rail-button is-active" : "rail-button"}
+                disabled={!item.enabled}
                 key={item.label}
-                title={item.title}
+                onClick={() => item.enabled && setSidePanel(item.id as "agent" | "skills")}
+                title={item.enabled ? item.label : `${item.label}（暂未开放）`}
                 type="button"
               >
                 <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
@@ -139,8 +146,8 @@ export function WorkbenchShell() {
       <section className="side-panel" aria-label="Agent 面板">
         <header className="panel-header">
           <div>
-            <p className="eyebrow">VibCut Agent</p>
-            <h1>口播成片</h1>
+            <p className="eyebrow">{sidePanel === "agent" ? "VibCut Agent" : "能力管理"}</p>
+            <h1>{sidePanel === "agent" ? "口播成片" : "Skills"}</h1>
           </div>
           <button className="icon-button" disabled title="折叠面板（暂未开放）" type="button">
             <PanelLeftClose aria-hidden="true" size={18} />
@@ -148,8 +155,8 @@ export function WorkbenchShell() {
           </button>
         </header>
 
-        {!currentProject ? <ProjectStartScreen /> : null}
-        <AgentPanel />
+        {sidePanel === "agent" && !currentProject ? <ProjectStartScreen /> : null}
+        {sidePanel === "agent" ? <AgentPanel /> : <SkillPanel />}
       </section>
 
       <section className="workspace" aria-label="剪辑工作区">

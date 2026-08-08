@@ -50,6 +50,13 @@ import type {
   GetCropSettingsInput,
   UpdateCropSettingsInput
 } from "../aspect/types";
+import type {
+  DecideSkillPermissionInput,
+  ImportSkillInput,
+  InstalledSkillSummary,
+  SkillDetail,
+  UpdateSkillInput
+} from "../skills/types";
 
 export interface AppStatus {
   name: string;
@@ -99,6 +106,7 @@ export interface AgentApi {
   getState: (input: GetAgentStateInput) => Promise<AgentStateSnapshot>;
   start: (input: StartAgentRunInput) => Promise<AgentStateSnapshot>;
   cancel: (runId: string) => Promise<AgentStateSnapshot>;
+  decidePermission: (input: DecideSkillPermissionInput) => Promise<AgentStateSnapshot>;
   updateSuggestion: (input: UpdateSuggestionInput) => Promise<ClipSuggestionSummary>;
   deleteSuggestion: (input: DeleteSuggestionInput) => Promise<void>;
   acceptLowRisk: (input: AcceptLowRiskInput) => Promise<ClipSuggestionSummary[]>;
@@ -126,6 +134,14 @@ export interface CropSettingsApi {
   update: (input: UpdateCropSettingsInput) => Promise<CropSettingsSummary>;
 }
 
+export interface SkillApi {
+  list: () => Promise<InstalledSkillSummary[]>;
+  import: (input: ImportSkillInput) => Promise<InstalledSkillSummary | null>;
+  getDetail: (skillId: string) => Promise<SkillDetail>;
+  update: (input: UpdateSkillInput) => Promise<InstalledSkillSummary>;
+  uninstall: (skillId: string) => Promise<void>;
+}
+
 export interface VibCutApi {
   getAppStatus: () => Promise<AppStatus>;
   projects: ProjectApi;
@@ -136,5 +152,6 @@ export interface VibCutApi {
   timeline?: TimelineApi;
   subtitleTracks?: SubtitleTrackApi;
   cropSettings?: CropSettingsApi;
+  skills?: SkillApi;
   providers: ProviderApi;
 }

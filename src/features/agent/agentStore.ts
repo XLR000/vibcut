@@ -6,18 +6,21 @@ import type {
   SuggestionAction,
   SuggestionStatus
 } from "../../shared/agent/types";
+import type { SkillInvocationSummary } from "../../shared/skills/types";
 
 interface AgentState {
   projectId: string | null;
   mediaAssetId: string | null;
   run: AgentRunSummary | null;
   suggestions: ClipSuggestionSummary[];
-  status: "idle" | "loading" | "ready" | "running" | "error";
+  permissionRequest: SkillInvocationSummary | null;
+  status: "idle" | "loading" | "ready" | "running" | "awaiting_permission" | "error";
   errorMessage: string | null;
   clear: () => void;
   load: (projectId: string, mediaAssetId: string) => Promise<void>;
-  start: (projectId: string, mediaAssetId: string, instruction: string) => Promise<void>;
+  start: (projectId: string, mediaAssetId: string, instruction: string, skillId?: string) => Promise<void>;
   cancel: (runId: string) => Promise<void>;
+  decidePermission: (projectId: string, invocationId: string, allow: boolean) => Promise<void>;
   updateSuggestion: (input: {
     projectId: string;
     suggestionId: string;
@@ -36,6 +39,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   mediaAssetId: null,
   run: null,
   suggestions: [],
+  permissionRequest: null,
   status: "idle",
   errorMessage: null,
 
@@ -46,6 +50,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       mediaAssetId: null,
       run: null,
       suggestions: [],
+      permissionRequest: null,
       status: "idle",
       errorMessage: null
     });
@@ -69,7 +74,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     }
   },
 
-  async start(projectId, mediaAssetId, instruction) {
+  async start(projectId, mediaAssetId, instruction, skillId) {
     const api = window.vibcut?.agent;
     if (!api) {
       set({ status: "error", errorMessage: "Agent 服务未连接" });
@@ -78,7 +83,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     const currentRequest = ++requestId;
     set({ projectId, mediaAssetId, status: "running", errorMessage: null });
     try {
-      const snapshot = await api.start({ projectId, mediaAssetId, instruction });
+      const snapshot = await api.start({ projectId, mediaAssetId, instruction, ...(skillId ? { skillId } : {}) });
       if (
         currentRequest !== requestId ||
         get().projectId !== projectId ||
@@ -108,6 +113,19 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       }
     } catch (error) {
       if (get().run?.id !== runId) return;
+      set({ status: "error", errorMessage: getErrorMessage(error) });
+    }
+  },
+
+  async decidePermission(projectId, invocationId, allow) {
+    const api = window.vibcut?.agent;
+    if (!api) return;
+    try {
+      const snapshot = await api.decidePermission({ projectId, invocationId, allow });
+      if (get().projectId === snapshot.projectId && get().mediaAssetId === snapshot.mediaAssetId) {
+        applySnapshot(set, get, snapshot);
+      }
+    } catch (error) {
       set({ status: "error", errorMessage: getErrorMessage(error) });
     }
   },
@@ -181,8 +199,11 @@ function applySnapshot(
     mediaAssetId: snapshot.mediaAssetId,
     run: snapshot.run,
     suggestions: snapshot.suggestions,
+    permissionRequest: snapshot.permissionRequest ?? null,
     status: snapshot.run?.status === "running" || snapshot.run?.status === "queued"
       ? "running"
+      : snapshot.run?.status === "awaiting_permission"
+        ? "awaiting_permission"
       : snapshot.run?.status === "failed"
         ? "error"
         : "ready",
@@ -203,7 +224,8 @@ function shouldApplySnapshot(
 function statusRank(status: AgentRunSummary["status"]): number {
   if (status === "queued") return 0;
   if (status === "running") return 1;
-  return 2;
+  if (status === "awaiting_permission") return 2;
+  return 3;
 }
 
 function getErrorMessage(error: unknown): string {

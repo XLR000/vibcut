@@ -9,6 +9,7 @@ import { useTranscriptStore } from "../transcript/transcriptStore";
 import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 import { AgentPanel } from "./AgentPanel";
 import { useAgentStore } from "./agentStore";
+import { useSkillStore } from "../skills/skillStore";
 
 beforeEach(() => {
   useProjectStore.setState({ currentProject: {
@@ -56,9 +57,11 @@ beforeEach(() => {
     mediaAssetId: null,
     run: null,
     suggestions: [],
+    permissionRequest: null,
     status: "idle",
     errorMessage: null
   });
+  useSkillStore.setState({ skills: [], selected: null, status: "ready", errorMessage: null });
   useTimelineEditorStore.setState({
     projectId: null,
     mediaAssetId: null,
@@ -154,6 +157,36 @@ describe("AgentPanel", () => {
     fireEvent.click(screen.getByTitle("移除上下文"));
     expect(screen.queryByLabelText("当前 Agent 上下文")).not.toBeInTheDocument();
   });
+
+  it("sends an explicitly selected installed Skill", async () => {
+    useSkillStore.setState({
+      skills: [{
+        id: "skill-1",
+        name: "短视频重组",
+        description: "重组表达",
+        version: null,
+        sourceType: "directory",
+        enabled: true,
+        hasScripts: false,
+        permissions: [],
+        fileAccesses: [],
+        blockedActions: [],
+        fileTree: ["SKILL.md"],
+        createdAt: 1,
+        updatedAt: 1
+      }]
+    });
+    const getState = vi.fn().mockResolvedValue(snapshot(null));
+    const start = vi.fn().mockResolvedValue(snapshot("queued"));
+    setAgentApi(getState, start);
+    render(<AgentPanel />);
+    await waitFor(() => expect(getState).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByLabelText("选择 Skill"), { target: { value: "skill-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "生成建议" }));
+
+    await waitFor(() => expect(start).toHaveBeenCalledWith(expect.objectContaining({ skillId: "skill-1" })));
+  });
 });
 
 function setAgentApi(getState: ReturnType<typeof vi.fn>, start: ReturnType<typeof vi.fn>): void {
@@ -162,6 +195,7 @@ function setAgentApi(getState: ReturnType<typeof vi.fn>, start: ReturnType<typeo
       getState,
       start,
       cancel: vi.fn(),
+      decidePermission: vi.fn(),
       updateSuggestion: vi.fn(),
       deleteSuggestion: vi.fn(),
       acceptLowRisk: vi.fn(),

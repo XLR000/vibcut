@@ -10,7 +10,13 @@ const stateSchema = z.object({
   mediaAssetId: z.string().min(1)
 });
 const startSchema = stateSchema.extend({
-  instruction: z.string().trim().min(1).max(500)
+  instruction: z.string().trim().min(1).max(500),
+  skillId: z.string().min(1).optional()
+});
+const permissionDecisionSchema = z.object({
+  projectId: z.string().min(1),
+  invocationId: z.string().min(1),
+  allow: z.boolean()
 });
 const updateSuggestionSchema = z.object({
   projectId: z.string().min(1),
@@ -44,6 +50,10 @@ export function registerAgentHandlers(
   ipcMain.handle(IPC_CHANNELS.AGENT_RUN_CANCEL, (event, runId: unknown) => {
     assertTrustedSender(event);
     return agentRunService.cancel(z.string().min(1).parse(runId));
+  });
+  ipcMain.handle(IPC_CHANNELS.AGENT_PERMISSION_DECIDE, (event, input: unknown) => {
+    assertTrustedSender(event);
+    return agentRunService.decidePermission(permissionDecisionSchema.parse(input));
   });
   ipcMain.handle(IPC_CHANNELS.SUGGESTION_UPDATE, (event, input: unknown) => {
     assertTrustedSender(event);

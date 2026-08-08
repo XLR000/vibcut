@@ -1,0 +1,246 @@
+.skill-panel {
+  display: grid;
+  min-height: 0;
+  gap: var(--space-sm);
+  align-content: start;
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--space-md);
+}
+
+.skill-import-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.skill-import-actions button {
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.skill-search {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  border: 1px solid var(--color-line);
+  border-radius: 7px;
+  padding: 0 9px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+
+.skill-search input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-text);
+}
+
+.skill-list,
+.skill-file-tree {
+  display: grid;
+  gap: 5px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.skill-list {
+  max-height: 188px;
+  overflow-y: auto;
+}
+
+.skill-list button {
+  display: grid;
+  width: 100%;
+  gap: 3px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 8px 9px;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+}
+
+.skill-list button:hover,
+.skill-list button.is-selected {
+  border-color: var(--color-line);
+  background: var(--color-surface);
+}
+
+.skill-list button.is-selected {
+  border-color: rgba(var(--color-primary-rgb), 0.34);
+}
+
+.skill-list-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.skill-list-heading strong {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 680;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-list-heading em {
+  flex: none;
+  color: var(--color-muted);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.skill-list small {
+  overflow: hidden;
+  color: var(--color-text-dim);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-empty,
+.skill-state {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  min-height: 94px;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.skill-detail {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--color-line);
+  padding-top: 12px;
+}
+
+.skill-detail-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.skill-detail-heading div {
+  min-width: 0;
+}
+
+.skill-detail-heading h2 {
+  font-size: 14px;
+}
+
+.skill-detail-heading p,
+.skill-detail-section p,
+.skill-danger-zone span {
+  margin: 3px 0 0;
+  color: var(--color-text-dim);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.skill-meta-line,
+.skill-permissions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.skill-meta-line span,
+.skill-permissions span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--color-line);
+  border-radius: 5px;
+  padding: 2px 5px;
+  color: var(--color-text-dim);
+  font-size: 9px;
+}
+
+.skill-meta-line .has-scripts {
+  color: var(--color-warning);
+}
+
+.skill-detail-section h3,
+.skill-markdown-preview summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 6px;
+  color: var(--color-text);
+  font-size: 11px;
+}
+
+.skill-file-tree {
+  max-height: 112px;
+  overflow-y: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--color-text-dim);
+  font-size: 9px;
+}
+
+.skill-detail-section .blocked-action,
+.permission-prompt .blocked-action {
+  color: var(--color-danger);
+}
+
+.skill-markdown-preview summary {
+  cursor: pointer;
+}
+
+.skill-markdown-preview pre {
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  padding: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-dim);
+  font-size: 9px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.skill-danger-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  border-top: 1px solid var(--color-line);
+  padding-top: 9px;
+}
+
+.danger-link,
+.danger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 7px;
+  color: var(--color-danger);
+  font-size: 11px;
+}
+
+.danger-link {
+  border: 0;
+  background: transparent;
+}
+
+.danger-button {
+  min-height: 32px;
+  border: 1px solid color-mix(in srgb, var(--color-danger) 52%, var(--color-line));
+  padding: 0 9px;
+  background: color-mix(in srgb, var(--color-danger) 7%, var(--color-surface));
+}

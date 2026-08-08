@@ -18,7 +18,7 @@ export function AgentExecutionTree({
   onRetry: () => void;
 }) {
   const steps = run?.steps ?? EMPTY_STEPS;
-  const isRunning = run?.status === "queued" || run?.status === "running";
+  const isRunning = run?.status === "queued" || run?.status === "running" || run?.status === "awaiting_permission";
   const canRetry = run?.status === "failed" || run?.status === "cancelled";
 
   return (

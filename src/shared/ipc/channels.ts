@@ -24,6 +24,7 @@ export const IPC_CHANNELS = {
   AGENT_STATE_GET: "agent:state-get",
   AGENT_RUN_START: "agent:run-start",
   AGENT_RUN_CANCEL: "agent:run-cancel",
+  AGENT_PERMISSION_DECIDE: "agent:permission-decide",
   AGENT_STATE_UPDATED: "agent:state-updated",
   SUGGESTION_UPDATE: "suggestion:update",
   SUGGESTION_DELETE: "suggestion:delete",
@@ -40,6 +41,11 @@ export const IPC_CHANNELS = {
   SUBTITLE_CUE_UPDATE: "subtitle-cue:update",
   CROP_SETTINGS_GET: "crop-settings:get",
   CROP_SETTINGS_UPDATE: "crop-settings:update",
+  SKILL_LIST: "skill:list",
+  SKILL_IMPORT: "skill:import",
+  SKILL_DETAIL: "skill:detail",
+  SKILL_UPDATE: "skill:update",
+  SKILL_UNINSTALL: "skill:uninstall",
   PROVIDER_LIST: "provider:list",
   PROVIDER_SAVE_DEFAULT: "provider:save-default"
 } as const;

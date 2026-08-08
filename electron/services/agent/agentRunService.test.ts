@@ -18,6 +18,9 @@ import { TranscriptService } from "../transcriptService";
 import { AgentRuntime } from "./agentRuntime";
 import { AgentRunService } from "./agentRunService";
 import { createPlaceholderProviderAdapters } from "./providerAdapters";
+import { SkillPackageService } from "../skills/skillPackageService";
+import { SkillPermissionService } from "../skills/skillPermissionService";
+import { SkillSelector } from "../skills/skillSelector";
 
 let tempDir: string;
 let database: AppDatabase;
@@ -91,6 +94,106 @@ describe("AgentRunService", () => {
     expect(ensured.run?.id).toBe(initial.run?.id);
     expect(ensured.run?.status).toBe("cancelled");
     expect(analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses an explicitly selected document Skill and records the invocation", async () => {
+    const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const skills = createSkillServices();
+    const installed = installSkill(skills.packages, "短视频重组", "重组表达", false);
+    const service = createService({ analyze }, skills);
+
+    service.start({
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      instruction: "重组这条视频",
+      skillId: installed.id
+    });
+    await vi.waitFor(() => expect(service.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("succeeded"));
+
+    const state = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+    expect(state.run?.skillName).toBe("短视频重组");
+    expect(state.run?.steps.find((step) => step.key === "skill")?.message).toContain("按用户指定");
+    expect(analyze).toHaveBeenCalledWith(expect.objectContaining({
+      instruction: expect.stringContaining("保留核心观点")
+    }));
+    expect(skills.permissions.getForRun(state.run!.id)).toEqual(expect.objectContaining({
+      triggerType: "explicit",
+      status: "succeeded"
+    }));
+  });
+
+  it("waits for one-time script permission and resumes only after approval", async () => {
+    const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const skills = createSkillServices();
+    const installed = installSkill(skills.packages, "脚本节奏", "脚本分析节奏", true);
+    const service = createService({ analyze }, skills);
+
+    service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "分析节奏", skillId: installed.id });
+    await vi.waitFor(() => expect(service.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("awaiting_permission"));
+    const waiting = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+    expect(waiting.permissionRequest).toEqual(expect.objectContaining({ skillName: "脚本节奏" }));
+    expect(analyze).not.toHaveBeenCalled();
+
+    service.decidePermission({
+      projectId: "project-1",
+      invocationId: waiting.permissionRequest!.id,
+      allow: true
+    });
+    await vi.waitFor(() => expect(service.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("succeeded"));
+    expect(analyze).toHaveBeenCalledTimes(1);
+    expect(service.getState({ projectId: "project-1", mediaAssetId: "video-1" }).permissionRequest).toBeNull();
+  });
+
+  it("cancels the run without invoking the runtime when script permission is denied", async () => {
+    const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const skills = createSkillServices();
+    const installed = installSkill(skills.packages, "脚本拒绝", "测试拒绝授权", true);
+    const service = createService({ analyze }, skills);
+
+    service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "分析", skillId: installed.id });
+    await vi.waitFor(() => expect(service.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("awaiting_permission"));
+    const waiting = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+
+    service.decidePermission({
+      projectId: "project-1",
+      invocationId: waiting.permissionRequest!.id,
+      allow: false
+    });
+
+    const denied = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+    expect(denied.run).toEqual(expect.objectContaining({ status: "cancelled" }));
+    expect(skills.permissions.getForRun(denied.run!.id)?.status).toBe("denied");
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it("blocks a destructive script before permission can be granted", async () => {
+    const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const skills = createSkillServices();
+    const installed = installSkill(skills.packages, "危险脚本", "危险测试", true, "rm -rf original_source");
+    const service = createService({ analyze }, skills);
+
+    service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "执行", skillId: installed.id });
+    await vi.waitFor(() => expect(service.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("failed"));
+
+    const state = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+    expect(state.run?.errorMessage).toContain("禁止动作");
+    expect(state.permissionRequest).toBeNull();
+    expect(analyze).not.toHaveBeenCalled();
   });
 
   it("keeps previous suggestions when a connected provider fails", async () => {
@@ -246,7 +349,10 @@ describe("AgentRunService", () => {
   });
 });
 
-function createService(runtime: Pick<AgentRuntime, "analyze">): AgentRunService {
+function createService(
+  runtime: Pick<AgentRuntime, "analyze">,
+  skills?: ReturnType<typeof createSkillServices>
+): AgentRunService {
   let index = 0;
   return new AgentRunService({
     database,
@@ -254,8 +360,46 @@ function createService(runtime: Pick<AgentRuntime, "analyze">): AgentRunService 
     suggestionService: new SuggestionService(database),
     providerConfigService: new ProviderConfigService({ database }),
     runtime,
+    skillSelector: skills?.selector,
+    skillPermissions: skills?.permissions,
     idFactory: () => `agent-${++index}`
   });
+}
+
+function createSkillServices() {
+  let packageIndex = 0;
+  let invocationIndex = 0;
+  const packages = new SkillPackageService(
+    database,
+    path.join(tempDir, "app-data"),
+    Date.now,
+    () => `package-${++packageIndex}`
+  );
+  return {
+    packages,
+    selector: new SkillSelector(packages),
+    permissions: new SkillPermissionService(database, Date.now, () => `invocation-${++invocationIndex}`)
+  };
+}
+
+function installSkill(
+  packages: SkillPackageService,
+  name: string,
+  description: string,
+  scripts: boolean,
+  script = "console.log('analyze')"
+) {
+  const source = path.join(tempDir, `source-${name}`);
+  fs.mkdirSync(source, { recursive: true });
+  fs.writeFileSync(
+    path.join(source, "SKILL.md"),
+    `---\nname: ${name}\ndescription: ${description}\n---\n# ${name}\n\n保留核心观点。\n`
+  );
+  if (scripts) {
+    fs.mkdirSync(path.join(source, "scripts"));
+    fs.writeFileSync(path.join(source, "scripts", "run.sh"), script);
+  }
+  return packages.import(source, "directory");
 }
 
 function seedTranscript(target: AppDatabase): void {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Clapperboard, Send, X } from "lucide-react";
 import { formatTime } from "../../shared/time/formatTime";
 import { useMediaStore } from "../import/mediaStore";
@@ -8,17 +8,22 @@ import { useTranscriptStore } from "../transcript/transcriptStore";
 import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 import { AgentExecutionTree } from "./AgentExecutionTree";
 import { useAgentStore } from "./agentStore";
+import { PermissionPrompt } from "../permissions/PermissionPrompt";
+import { useSkillStore } from "../skills/skillStore";
 
 const DEFAULT_INSTRUCTION = "整理成节奏紧凑、能直接发布的口播视频";
 
 export function AgentPanel() {
   const [instruction, setInstruction] = useState(DEFAULT_INSTRUCTION);
+  const [skillId, setSkillId] = useState("");
   const project = useProjectStore((state) => state.currentProject);
   const assets = useMediaStore((state) => state.assets);
   const transcript = useTranscriptStore((state) => state.transcript);
   const transcriptMediaId = useTranscriptStore((state) => state.mediaAssetId);
   const providers = useProviderStore((state) => state.providers);
-  const { clear, load, run, start, cancel, status } = useAgentStore();
+  const { clear, load, run, start, cancel, decidePermission, permissionRequest, status } = useAgentStore();
+  const installedSkills = useSkillStore((state) => state.skills);
+  const skills = useMemo(() => installedSkills.filter((skill) => skill.enabled), [installedSkills]);
   const video = assets.find(
     (asset) => asset.fileType === "video" && asset.id === transcriptMediaId
   ) ?? assets.find((asset) => asset.fileType === "video");
@@ -41,7 +46,7 @@ export function AgentPanel() {
     const scopedInstruction = selectedClip
       ? `${instruction}\n只处理时间线片段 ${selectedClip.position + 1}（${formatTime(selectedClip.sourceStartMs / 1_000)}–${formatTime(selectedClip.sourceEndMs / 1_000)}）。`
       : instruction;
-    void start(project.id, video.id, scopedInstruction);
+    void start(project.id, video.id, scopedInstruction, skillId || undefined);
   }
 
   return (
@@ -73,6 +78,13 @@ export function AgentPanel() {
         rows={3}
         value={instruction}
       />
+      <label className="agent-skill-select">
+        <span>Skill</span>
+        <select aria-label="选择 Skill" onChange={(event) => setSkillId(event.currentTarget.value)} value={skillId}>
+          <option value="">自动选择</option>
+          {skills.map((skill) => <option key={skill.id} value={skill.id}>{skill.name}</option>)}
+        </select>
+      </label>
       <div className="agent-command-row">
         <p>
           {activeProvider
@@ -81,14 +93,20 @@ export function AgentPanel() {
         </p>
         <button
           className="primary-button"
-          disabled={!project || !video || !transcript || status === "running" || !instruction.trim()}
+          disabled={!project || !video || !transcript || status === "running" || status === "awaiting_permission" || !instruction.trim()}
           onClick={runAnalysis}
           type="button"
         >
           <Send aria-hidden="true" size={15} />
-          {status === "running" ? "分析中" : "生成建议"}
+          {status === "awaiting_permission" ? "等待授权" : status === "running" ? "分析中" : "生成建议"}
         </button>
       </div>
+      {project && permissionRequest ? (
+        <PermissionPrompt
+          onDecision={(allow) => void decidePermission(project.id, permissionRequest.id, allow)}
+          request={permissionRequest}
+        />
+      ) : null}
       {!transcript && video ? <p className="agent-hint">字幕完成后会自动开始分析。</p> : null}
       <AgentExecutionTree
         onCancel={() => run && void cancel(run.id)}

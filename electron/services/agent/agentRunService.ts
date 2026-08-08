@@ -1,43 +1,34 @@
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type {
   AgentRunStatus,
-  AgentRunStepSummary,
-  AgentRunSummary,
   AgentStateSnapshot,
   AgentStepKey,
   GetAgentStateInput,
   StartAgentRunInput
 } from "../../../src/shared/agent/types";
+import type { DecideSkillPermissionInput } from "../../../src/shared/skills/types";
 import type { AppDatabase } from "../../db/client";
-import {
-  agentRuns,
-  agentRunSteps,
-  type AgentRunRow,
-  type AgentRunStepRow
-} from "../../db/schema";
+import type { AgentRunRow } from "../../db/schema";
 import type { ProviderConfigService } from "../providerConfigService";
 import type { SuggestionService } from "../suggestionService";
 import type { TranscriptService } from "../transcriptService";
 import type { AgentRuntime } from "./agentRuntime";
+import type { SkillSelector, SelectedSkill } from "../skills/skillSelector";
+import type { SkillPermissionService } from "../skills/skillPermissionService";
+import { AgentRunRepository } from "./agentRunRepository";
 
 const DEFAULT_ANALYSIS_TIMEOUT_MS = 15 * 60 * 1_000;
 export const DEFAULT_AGENT_INSTRUCTION = "整理成节奏紧凑、能直接发布的口播视频";
 export const INTERRUPTED_RUN_MESSAGE = "应用已重启，Agent 分析已中断，请重试";
-const STEP_DEFINITIONS: Array<{ key: AgentStepKey; label: string }> = [
-  { key: "transcript", label: "转写就绪" },
-  { key: "skill", label: "选择 Skill" },
-  { key: "analysis", label: "分析字幕" },
-  { key: "suggestions", label: "生成剪辑建议" }
-];
-
 export interface AgentRunServiceOptions {
   database: AppDatabase;
   transcriptService: TranscriptService;
   suggestionService: SuggestionService;
   providerConfigService: ProviderConfigService;
   runtime: Pick<AgentRuntime, "analyze">;
+  skillSelector?: Pick<SkillSelector, "select">;
+  skillPermissions?: SkillPermissionService;
   now?: () => number;
   idFactory?: () => string;
   timeoutMs?: number;
@@ -49,11 +40,13 @@ export class AgentRunService {
   private readonly now: () => number;
   private readonly idFactory: () => string;
   private readonly timeoutMs: number;
+  private readonly runs: AgentRunRepository;
 
   constructor(private readonly options: AgentRunServiceOptions) {
     this.now = options.now ?? Date.now;
     this.idFactory = options.idFactory ?? randomUUID;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_ANALYSIS_TIMEOUT_MS;
+    this.runs = new AgentRunRepository(options.database, this.idFactory);
     this.restoreInterruptedRuns();
   }
 
@@ -63,19 +56,12 @@ export class AgentRunService {
   }
 
   getState(input: GetAgentStateInput): AgentStateSnapshot {
-    const run = this.options.database.db.select().from(agentRuns)
-      .where(
-        and(
-          eq(agentRuns.projectId, input.projectId),
-          eq(agentRuns.mediaAssetId, input.mediaAssetId)
-        )
-      )
-      .orderBy(desc(agentRuns.updatedAt))
-      .get();
+    const run = this.runs.latest(input);
     return {
       ...input,
-      run: run ? this.toRunSummary(run) : null,
-      suggestions: this.options.suggestionService.listSuggestions(input)
+      run: run ? this.runs.toSummary(run) : null,
+      suggestions: this.options.suggestionService.listSuggestions(input),
+      permissionRequest: this.options.skillPermissions?.getPending(input.projectId, input.mediaAssetId) ?? null
     };
   }
 
@@ -85,40 +71,25 @@ export class AgentRunService {
     const instruction = input.instruction.trim();
     if (!instruction) throw new Error("请输入剪辑目标");
     if ([...instruction].length > 500) throw new Error("剪辑目标不能超过 500 个字符");
+    const selection = this.selectSkill(instruction, input.skillId);
     this.cancelActiveRunForMedia(input);
 
     const timestamp = this.now();
     const runId = this.idFactory();
-    this.options.database.db.transaction((transaction) => {
-      transaction.insert(agentRuns).values({
-        id: runId,
-        projectId: input.projectId,
-        mediaAssetId: input.mediaAssetId,
-        transcriptId: transcript.id,
-        instruction,
-        providerType: null,
-        skillName: "内置口播粗剪",
-        status: "queued",
-        errorMessage: null,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-        completedAt: null
-      }).run();
-      STEP_DEFINITIONS.forEach((step, position) => {
-        transaction.insert(agentRunSteps).values({
-          id: this.idFactory(),
-          runId,
-          key: step.key,
-          label: step.label,
-          status: "queued",
-          message: "等待执行",
-          position,
-          startedAt: null,
-          endedAt: null,
-          createdAt: timestamp,
-          updatedAt: timestamp
-        }).run();
-      });
+    this.runs.create({
+      id: runId,
+      projectId: input.projectId,
+      mediaAssetId: input.mediaAssetId,
+      transcriptId: transcript.id,
+      instruction,
+      skillName: selection.name,
+      timestamp
+    });
+    this.options.skillPermissions?.createInvocation({
+      runId,
+      projectId: input.projectId,
+      mediaAssetId: input.mediaAssetId,
+      selection
     });
 
     queueMicrotask(() => void this.execute(runId));
@@ -131,7 +102,7 @@ export class AgentRunService {
     const current = this.getState(input);
     if (current.run?.transcriptId === transcript.id) {
       const status = current.run.status;
-      const reusable = status === "queued" || status === "running" || status === "succeeded"
+      const reusable = status === "queued" || status === "running" || status === "awaiting_permission" || status === "succeeded"
         || status === "cancelled"
         || (status === "failed" && current.run.errorMessage !== INTERRUPTED_RUN_MESSAGE);
       if (reusable) return current;
@@ -140,16 +111,28 @@ export class AgentRunService {
   }
 
   cancel(runId: string): AgentStateSnapshot {
-    const run = this.requireRun(runId);
+    const run = this.runs.require(runId);
     this.activeRuns.get(runId)?.abort();
-    if (run.status === "queued" || run.status === "running") {
+    if (run.status === "queued" || run.status === "running" || run.status === "awaiting_permission") {
       this.finishRun(run, "cancelled", "Agent 分析已取消");
     }
     return this.getState({ projectId: run.projectId, mediaAssetId: run.mediaAssetId });
   }
 
+  decidePermission(input: DecideSkillPermissionInput): AgentStateSnapshot {
+    const permissions = this.options.skillPermissions;
+    if (!permissions) throw new Error("Skill 权限服务未连接");
+    const invocation = permissions.decide(input.projectId, input.invocationId, input.allow);
+    const run = this.runs.require(invocation.runId);
+    if (input.allow) {
+      queueMicrotask(() => void this.execute(run.id));
+    }
+    this.emitState(run);
+    return this.getState({ projectId: run.projectId, mediaAssetId: run.mediaAssetId });
+  }
+
   private async execute(runId: string): Promise<void> {
-    const run = this.requireRun(runId);
+    const run = this.runs.require(runId);
     if (run.status !== "queued") return;
     const controller = new AbortController();
     this.activeRuns.set(runId, controller);
@@ -168,11 +151,22 @@ export class AgentRunService {
       if (!transcript) throw new Error("字幕稿已不存在，请重新转写");
       this.completeStep(run, "transcript", `已读取 ${transcript.segments.length} 个字幕片段`);
 
-      this.completeStep(run, "skill", "使用内置口播粗剪 Skill");
+      const invocation = this.options.skillPermissions?.getForRun(run.id);
+      if (invocation?.status === "blocked") {
+        const actions = invocation.blockedActions.map((action) => action.label).join("、");
+        throw new Error(`Skill 包含禁止动作：${actions}`);
+      }
+      if (invocation?.status === "awaiting_permission") {
+        this.startStep(run, "skill", `等待确认 ${invocation.skillName} 的 scripts 权限`);
+        this.updateRun(run.id, { status: "awaiting_permission", errorMessage: null });
+        return;
+      }
+      this.completeStep(run, "skill", skillStepMessage(invocation?.triggerType, run.skillName));
       this.startStep(run, "analysis", "正在识别停顿、重复和冗余表达");
+      const skillContent = this.options.skillPermissions?.getContent(run.id) ?? "";
       const result = await this.options.runtime.analyze({
         transcript,
-        instruction: run.instruction,
+        instruction: skillContent ? `${run.instruction}\n\n以下是本次选用的 Skill 规则：\n${skillContent}` : run.instruction,
         provider: this.options.providerConfigService.getDefaultProvider(),
         signal: controller.signal
       });
@@ -207,27 +201,12 @@ export class AgentRunService {
   }
 
   private startStep(run: AgentRunRow, key: AgentStepKey, message: string): void {
-    const timestamp = this.now();
-    this.options.database.db.update(agentRunSteps).set({
-      status: "running",
-      message,
-      startedAt: timestamp,
-      updatedAt: timestamp
-    }).where(and(eq(agentRunSteps.runId, run.id), eq(agentRunSteps.key, key))).run();
+    this.runs.startStep(run.id, key, message, this.now());
     this.emitState(run);
   }
 
   private completeStep(run: AgentRunRow, key: AgentStepKey, message: string): void {
-    const step = this.options.database.db.select().from(agentRunSteps)
-      .where(and(eq(agentRunSteps.runId, run.id), eq(agentRunSteps.key, key))).get();
-    const timestamp = this.now();
-    this.options.database.db.update(agentRunSteps).set({
-      status: "succeeded",
-      message,
-      startedAt: step?.startedAt ?? timestamp,
-      endedAt: timestamp,
-      updatedAt: timestamp
-    }).where(and(eq(agentRunSteps.runId, run.id), eq(agentRunSteps.key, key))).run();
+    this.runs.completeStep(run.id, key, message, this.now());
     this.emitState(run);
   }
 
@@ -236,26 +215,11 @@ export class AgentRunService {
     status: Extract<AgentRunStatus, "succeeded" | "failed" | "cancelled">,
     errorMessage: string | null
   ): void {
-    const timestamp = this.now();
-    this.options.database.db.transaction((transaction) => {
-      transaction.update(agentRuns).set({
-        status,
-        errorMessage,
-        updatedAt: timestamp,
-        completedAt: timestamp
-      }).where(eq(agentRuns.id, run.id)).run();
-      transaction.update(agentRunSteps).set({
-        status,
-        message: errorMessage ?? "执行完成",
-        endedAt: timestamp,
-        updatedAt: timestamp
-      }).where(
-        and(
-          eq(agentRunSteps.runId, run.id),
-          inArray(agentRunSteps.status, ["queued", "running"])
-        )
-      ).run();
-    });
+    this.runs.finish(run.id, status, errorMessage, this.now());
+    this.options.skillPermissions?.completeRun(
+      run.id,
+      status === "succeeded" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed"
+    );
     this.emitState(run);
   }
 
@@ -263,43 +227,37 @@ export class AgentRunService {
     runId: string,
     values: Partial<Pick<AgentRunRow, "status" | "errorMessage" | "providerType">>
   ): void {
-    this.options.database.db.update(agentRuns).set({ ...values, updatedAt: this.now() })
-      .where(eq(agentRuns.id, runId)).run();
-    this.emitState(this.requireRun(runId));
+    this.emitState(this.runs.update(runId, values, this.now()));
   }
 
   private cancelActiveRunForMedia(input: GetAgentStateInput): void {
-    const active = this.options.database.db.select().from(agentRuns).where(
-      and(
-        eq(agentRuns.projectId, input.projectId),
-        eq(agentRuns.mediaAssetId, input.mediaAssetId),
-        inArray(agentRuns.status, ["queued", "running"])
-      )
-    ).all();
-    active.forEach((run) => this.cancel(run.id));
+    this.runs.activeForMedia(input).forEach((run) => this.cancel(run.id));
+  }
+
+  private selectSkill(instruction: string, explicitSkillId?: string): SelectedSkill {
+    return this.options.skillSelector?.select(instruction, explicitSkillId) ?? {
+      packageId: null,
+      name: "内置口播粗剪",
+      content: "",
+      triggerType: "builtin",
+      hasScripts: false,
+      permissions: [],
+      fileAccesses: [],
+      blockedActions: []
+    };
   }
 
   private restoreInterruptedRuns(): void {
-    const interrupted = this.options.database.db.select().from(agentRuns)
-      .where(inArray(agentRuns.status, ["queued", "running"])).all();
+    const interrupted = this.runs.listByStatus(["queued", "running"]);
     interrupted.forEach((run) =>
       this.finishRun(run, "failed", INTERRUPTED_RUN_MESSAGE)
     );
-  }
-
-  private requireRun(runId: string): AgentRunRow {
-    const run = this.options.database.db.select().from(agentRuns)
-      .where(eq(agentRuns.id, runId)).get();
-    if (!run) throw new Error("Agent 任务不存在");
-    return run;
-  }
-
-  private toRunSummary(run: AgentRunRow): AgentRunSummary {
-    const steps = this.options.database.db.select().from(agentRunSteps)
-      .where(eq(agentRunSteps.runId, run.id))
-      .orderBy(asc(agentRunSteps.position)).all()
-      .map(toStepSummary);
-    return { ...run, steps };
+    const awaiting = this.runs.listByStatus(["awaiting_permission"]);
+    awaiting.forEach((run) => {
+      const invocation = this.options.skillPermissions?.getForRun(run.id);
+      if (invocation?.status === "awaiting_permission") return;
+      this.finishRun(run, "failed", INTERRUPTED_RUN_MESSAGE);
+    });
   }
 
   private emitState(run: Pick<AgentRunRow, "projectId" | "mediaAssetId">): void {
@@ -307,8 +265,10 @@ export class AgentRunService {
   }
 }
 
-function toStepSummary(step: AgentRunStepRow): AgentRunStepSummary {
-  return step;
+function skillStepMessage(triggerType: string | undefined, skillName: string): string {
+  if (triggerType === "explicit") return `按用户指定使用 ${skillName}`;
+  if (triggerType === "automatic") return `根据任务自动选择 ${skillName}`;
+  return `使用 ${skillName}`;
 }
 
 function getErrorMessage(error: unknown): string {

@@ -53,6 +53,8 @@ const vibcutApi = {
     getState: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_STATE_GET, input),
     start: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_RUN_START, input),
     cancel: (runId: string) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_RUN_CANCEL, runId),
+    decidePermission: (input: unknown) =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_PERMISSION_DECIDE, input),
     updateSuggestion: (input: unknown) =>
       ipcRenderer.invoke(IPC_CHANNELS.SUGGESTION_UPDATE, input),
     deleteSuggestion: (input: unknown) =>
@@ -85,6 +87,13 @@ const vibcutApi = {
   cropSettings: {
     getState: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.CROP_SETTINGS_GET, input),
     update: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.CROP_SETTINGS_UPDATE, input)
+  },
+  skills: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.SKILL_LIST),
+    import: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.SKILL_IMPORT, input),
+    getDetail: (skillId: string) => ipcRenderer.invoke(IPC_CHANNELS.SKILL_DETAIL, skillId),
+    update: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.SKILL_UPDATE, input),
+    uninstall: (skillId: string) => ipcRenderer.invoke(IPC_CHANNELS.SKILL_UNINSTALL, skillId)
   },
   providers: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_LIST),

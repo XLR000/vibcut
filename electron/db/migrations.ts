@@ -156,6 +156,27 @@ CREATE TABLE IF NOT EXISTS crop_settings (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_crop_settings_media_asset
   ON crop_settings(media_asset_id);
 
+CREATE TABLE IF NOT EXISTS skill_packages (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  version TEXT,
+  source_type TEXT NOT NULL,
+  install_path TEXT NOT NULL,
+  manifest_json TEXT NOT NULL,
+  permissions_json TEXT NOT NULL,
+  blocked_actions_json TEXT NOT NULL,
+  file_tree_json TEXT NOT NULL,
+  enabled INTEGER NOT NULL,
+  has_scripts INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_skill_packages_enabled
+  ON skill_packages(deleted_at, enabled, updated_at);
+
 CREATE TABLE IF NOT EXISTS agent_runs (
   id TEXT PRIMARY KEY NOT NULL,
   project_id TEXT NOT NULL,
@@ -194,6 +215,33 @@ CREATE TABLE IF NOT EXISTS agent_run_steps (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_run_steps_position
   ON agent_run_steps(run_id, position);
+
+CREATE TABLE IF NOT EXISTS skill_invocations (
+  id TEXT PRIMARY KEY NOT NULL,
+  run_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  skill_package_id TEXT,
+  skill_name TEXT NOT NULL,
+  skill_content TEXT NOT NULL,
+  trigger_type TEXT NOT NULL,
+  status TEXT NOT NULL,
+  permissions_json TEXT NOT NULL,
+  blocked_actions_json TEXT NOT NULL,
+  permission_granted INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  FOREIGN KEY (run_id) REFERENCES agent_runs(id) ON DELETE CASCADE,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE,
+  FOREIGN KEY (skill_package_id) REFERENCES skill_packages(id) ON DELETE SET NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_skill_invocations_run
+  ON skill_invocations(run_id);
+CREATE INDEX IF NOT EXISTS idx_skill_invocations_project
+  ON skill_invocations(project_id, updated_at);
 
 CREATE TABLE IF NOT EXISTS analysis_results (
   id TEXT PRIMARY KEY NOT NULL,

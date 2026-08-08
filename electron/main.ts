@@ -11,6 +11,7 @@ import { registerPresentationHandlers } from "./ipc/presentationHandlers";
 import { registerProviderHandlers } from "./ipc/providerHandlers";
 import { registerTranscriptionHandlers } from "./ipc/transcriptionHandlers";
 import { registerTimelineHandlers } from "./ipc/timelineHandlers";
+import { registerSkillHandlers } from "./ipc/skillHandlers";
 import { FfmpegService } from "./services/ffmpegService";
 import { MediaImportService } from "./services/mediaImportService";
 import { MediaTaskQueue } from "./services/mediaTaskQueue";
@@ -30,6 +31,9 @@ import { TimelineService } from "./services/timelineService";
 import { WorkflowCoordinator } from "./services/workflowCoordinator";
 import { SubtitleTrackService } from "./services/subtitleTrackService";
 import { CropSettingsService } from "./services/cropSettingsService";
+import { SkillPackageService } from "./services/skills/skillPackageService";
+import { SkillSelector } from "./services/skills/skillSelector";
+import { SkillPermissionService } from "./services/skills/skillPermissionService";
 
 const isDev = !app.isPackaged;
 
@@ -120,12 +124,16 @@ app.whenReady().then(async () => {
     subtitleTrackService
   );
   const suggestionService = new SuggestionService(database);
+  const skillPackageService = new SkillPackageService(database, appDataDir);
+  const skillPermissionService = new SkillPermissionService(database);
   const agentRunService = new AgentRunService({
     database,
     transcriptService,
     suggestionService,
     providerConfigService,
-    runtime: new AgentRuntime(createPlaceholderProviderAdapters())
+    runtime: new AgentRuntime(createPlaceholderProviderAdapters()),
+    skillSelector: new SkillSelector(skillPackageService),
+    skillPermissions: skillPermissionService
   });
   const transcriptionTaskQueue = new TranscriptionTaskQueue(database);
   const whisperRuntimeDir = path.join(appDataDir, "whisper");
@@ -163,6 +171,7 @@ app.whenReady().then(async () => {
   registerAgentHandlers(agentRunService, suggestionService);
   registerTimelineHandlers(timelineService);
   registerPresentationHandlers(subtitleTrackService, cropSettingsService);
+  registerSkillHandlers(skillPackageService);
   registerTranscriptionHandlers(
     transcriptService,
     transcriptionService,
