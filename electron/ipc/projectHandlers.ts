@@ -21,6 +21,13 @@ const deleteProjectSchema = z.object({
   projectId: z.string().min(1),
   deleteFiles: z.boolean()
 });
+const updateSettingsSchema = z.object({
+  projectId: z.string().min(1),
+  settings: z.object({
+    targetAspectRatio: z.enum(["16:9", "9:16", "1:1"]).optional(),
+    cloudAiEnabled: z.boolean().optional()
+  }).refine((settings) => Object.keys(settings).length > 0)
+});
 
 export function registerProjectHandlers(projectService: ProjectService): void {
   ipcMain.handle(IPC_CHANNELS.PROJECT_CREATE, (_event, input: unknown) =>
@@ -39,5 +46,10 @@ export function registerProjectHandlers(projectService: ProjectService): void {
 
   ipcMain.handle(IPC_CHANNELS.PROJECT_DELETE, (_event, input: unknown) => {
     projectService.deleteProject(deleteProjectSchema.parse(input));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.PROJECT_UPDATE_SETTINGS, (_event, input: unknown) => {
+    const parsed = updateSettingsSchema.parse(input);
+    return projectService.updateSettings(parsed.projectId, parsed.settings);
   });
 }

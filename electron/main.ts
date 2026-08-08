@@ -7,6 +7,7 @@ import { registerMediaHandlers } from "./ipc/mediaHandlers";
 import { registerAgentHandlers } from "./ipc/agentHandlers";
 import { registerMediaTaskHandlers } from "./ipc/mediaTaskHandlers";
 import { registerProjectHandlers } from "./ipc/projectHandlers";
+import { registerPresentationHandlers } from "./ipc/presentationHandlers";
 import { registerProviderHandlers } from "./ipc/providerHandlers";
 import { registerTranscriptionHandlers } from "./ipc/transcriptionHandlers";
 import { registerTimelineHandlers } from "./ipc/timelineHandlers";
@@ -27,6 +28,8 @@ import { TranscriptionService } from "./services/transcription/transcriptionServ
 import { TranscriptionTaskQueue } from "./services/transcription/transcriptionTaskQueue";
 import { TimelineService } from "./services/timelineService";
 import { WorkflowCoordinator } from "./services/workflowCoordinator";
+import { SubtitleTrackService } from "./services/subtitleTrackService";
+import { CropSettingsService } from "./services/cropSettingsService";
 
 const isDev = !app.isPackaged;
 
@@ -106,7 +109,16 @@ app.whenReady().then(async () => {
   );
   const providerConfigService = new ProviderConfigService({ database });
   const transcriptService = new TranscriptService(database);
-  const timelineService = new TimelineService(database, transcriptService);
+  const subtitleTrackService = new SubtitleTrackService(database);
+  const cropSettingsService = new CropSettingsService(database);
+  const timelineService = new TimelineService(
+    database,
+    transcriptService,
+    undefined,
+    undefined,
+    undefined,
+    subtitleTrackService
+  );
   const suggestionService = new SuggestionService(database);
   const agentRunService = new AgentRunService({
     database,
@@ -139,6 +151,7 @@ app.whenReady().then(async () => {
   workflowCoordinator = new WorkflowCoordinator({
     transcripts: transcriptService,
     agentRuns: agentRunService,
+    subtitleTracks: subtitleTrackService,
     onError: (error) => console.warn("Workflow coordination failed.", error)
   });
   workflowCoordinator.start();
@@ -149,6 +162,7 @@ app.whenReady().then(async () => {
   registerProviderHandlers(providerConfigService);
   registerAgentHandlers(agentRunService, suggestionService);
   registerTimelineHandlers(timelineService);
+  registerPresentationHandlers(subtitleTrackService, cropSettingsService);
   registerTranscriptionHandlers(
     transcriptService,
     transcriptionService,

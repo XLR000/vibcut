@@ -84,3 +84,118 @@
   color: var(--color-text-dim);
   font-size: 12px;
 }
+
+.subtitle-editor {
+  display: grid;
+  min-height: 0;
+  gap: var(--space-sm);
+}
+
+.subtitle-track-settings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  border: 1px solid var(--color-line);
+  border-radius: 7px;
+  padding: 9px 10px;
+  background: var(--color-surface);
+}
+
+.subtitle-track-settings > div {
+  display: grid;
+  gap: 2px;
+}
+
+.subtitle-track-settings strong {
+  font-size: 12px;
+}
+
+.subtitle-track-settings span,
+.switch-control {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.switch-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.switch-control input {
+  accent-color: var(--color-primary);
+}
+
+.subtitle-cue-list {
+  display: grid;
+  min-height: 0;
+  gap: var(--space-sm);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.subtitle-cue-list li {
+  display: grid;
+  gap: 4px;
+  transition: opacity 120ms ease;
+}
+
+.subtitle-cue-list li.is-hidden {
+  opacity: 0.58;
+}
+
+.subtitle-cue-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.subtitle-cue-meta time {
+  color: var(--color-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.subtitle-cue-meta > span {
+  overflow: hidden;
+  color: var(--color-success);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subtitle-cue-meta .low-confidence-flag {
+  color: var(--color-warning);
+}
+
+.subtitle-cue-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.subtitle-cue-actions .icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+.subtitle-cue-list textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  padding: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.subtitle-cue-list li.is-low-confidence textarea {
+  border-color: color-mix(in srgb, var(--color-warning) 48%, var(--color-line));
+}
+
+.subtitle-cue-list li.has-suggestions textarea {
+  background: color-mix(in srgb, var(--color-success) 5%, var(--color-surface));
+}

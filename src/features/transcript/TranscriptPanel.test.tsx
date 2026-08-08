@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { VibCutApi } from "../../shared/ipc/types";
+import type { SubtitleTrackSummary } from "../../shared/subtitles/types";
 import { useAgentStore } from "../agent/agentStore";
 import { useMediaStore } from "../import/mediaStore";
 import { useProjectStore } from "../projects/projectStore";
+import { useSubtitleTrackStore } from "../subtitles/subtitleTrackStore";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { useTranscriptStore } from "./transcriptStore";
 
@@ -89,6 +91,14 @@ beforeEach(() => {
     status: "ready",
     errorMessage: null
   });
+  useSubtitleTrackStore.setState({
+    track: null,
+    projectId: null,
+    mediaAssetId: null,
+    status: "idle",
+    errorMessage: null
+  });
+  const track = createTrack();
   window.vibcut = {
     transcripts: {
       get: vi.fn(),
@@ -98,6 +108,19 @@ beforeEach(() => {
       cancel: vi.fn(),
       listTasks: vi.fn(),
       onTaskUpdated: vi.fn().mockReturnValue(() => undefined)
+    },
+    subtitleTracks: {
+      getState: vi.fn().mockResolvedValue(track),
+      updateTrack: vi.fn().mockResolvedValue(track),
+      updateCue: vi.fn().mockImplementation((input: { cueId: string; text?: string }) =>
+        Promise.resolve({
+          ...track,
+          updatedAt: 2,
+          cues: track.cues.map((cue) => cue.id === input.cueId && input.text
+            ? { ...cue, text: input.text }
+            : cue)
+        })
+      )
     }
   } as unknown as VibCutApi;
 });
@@ -118,9 +141,9 @@ describe("TranscriptPanel", () => {
     fireEvent.blur(screen.getByLabelText("字幕 1"));
 
     await waitFor(() =>
-      expect(window.vibcut?.transcripts.updateSegment).toHaveBeenCalledWith({
+      expect(window.vibcut?.subtitleTracks?.updateCue).toHaveBeenCalledWith({
         projectId: "project-1",
-        segmentId: "segment-1",
+        cueId: "cue-1",
         text: "新字幕"
       })
     );
@@ -167,6 +190,12 @@ describe("TranscriptPanel", () => {
         segments: [{ ...transcript.segments[0], confidence: 0.42 }]
       }
     });
+    useSubtitleTrackStore.setState({
+      track: createTrack({ confidence: 0.42 }),
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      status: "ready"
+    });
 
     render(<TranscriptPanel />);
 
@@ -176,6 +205,12 @@ describe("TranscriptPanel", () => {
 
   it("highlights transcript segments covered by clip suggestions", () => {
     useTranscriptStore.setState({ transcript });
+    useSubtitleTrackStore.setState({
+      track: createTrack(),
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      status: "ready"
+    });
     useAgentStore.setState({
       suggestions: [{
         id: "suggestion-1",
@@ -229,3 +264,26 @@ describe("TranscriptPanel", () => {
     expect(screen.getByText("本地引擎异常")).toBeInTheDocument();
   });
 });
+
+function createTrack(cueChanges: Partial<SubtitleTrackSummary["cues"][number]> = {}): SubtitleTrackSummary {
+  return {
+    id: "track-1",
+    projectId: "project-1",
+    mediaAssetId: "video-1",
+    transcriptId: "transcript-1",
+    enabled: true,
+    style: "basic",
+    updatedAt: 1,
+    cues: [{
+      id: "cue-1",
+      transcriptSegmentId: "segment-1",
+      text: "原字幕",
+      originalText: "原字幕",
+      startMs: 0,
+      endMs: 1_500,
+      confidence: null,
+      hidden: false,
+      ...cueChanges
+    }]
+  };
+}

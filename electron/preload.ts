@@ -11,7 +11,9 @@ const vibcutApi = {
     listRecent: () => ipcRenderer.invoke(IPC_CHANNELS.PROJECT_LIST_RECENT),
     removeRecent: (projectId: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.PROJECT_REMOVE_RECENT, projectId),
-    delete: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PROJECT_DELETE, input)
+    delete: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PROJECT_DELETE, input),
+    updateSettings: (input: unknown) =>
+      ipcRenderer.invoke(IPC_CHANNELS.PROJECT_UPDATE_SETTINGS, input)
   },
   media: {
     selectImportFiles: () => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_SELECT_IMPORT_FILES),
@@ -74,6 +76,15 @@ const vibcutApi = {
       ipcRenderer.invoke(IPC_CHANNELS.TIMELINE_DELETE_CLIP, input),
     undo: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.TIMELINE_UNDO, input),
     redo: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.TIMELINE_REDO, input)
+  },
+  subtitleTracks: {
+    getState: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.SUBTITLE_TRACK_GET, input),
+    updateTrack: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.SUBTITLE_TRACK_UPDATE, input),
+    updateCue: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.SUBTITLE_CUE_UPDATE, input)
+  },
+  cropSettings: {
+    getState: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.CROP_SETTINGS_GET, input),
+    update: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.CROP_SETTINGS_UPDATE, input)
   },
   providers: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_LIST),

@@ -12,21 +12,25 @@ import type { AppDatabase } from "../db/client";
 import { clipSuggestions, mediaAssets } from "../db/schema";
 import type { TranscriptService } from "./transcriptService";
 import { EditDecisionService } from "./editDecisionService";
-import { projectSubtitleClips, reflowTimelineClips } from "./timelineProjection";
+import { projectSubtitleCues, reflowTimelineClips } from "./timelineProjection";
 import { TimelineRepository } from "./timelineRepository";
+import { SubtitleTrackService } from "./subtitleTrackService";
 
 export class TimelineService {
   private readonly activeApplies = new Map<string, AbortController>();
   private readonly repository: TimelineRepository;
+  private readonly subtitleTrackService: SubtitleTrackService;
 
   constructor(
     private readonly database: AppDatabase,
     private readonly transcriptService: TranscriptService,
     private readonly editDecisionService = new EditDecisionService(),
     now: () => number = Date.now,
-    private readonly idFactory: () => string = randomUUID
+    private readonly idFactory: () => string = randomUUID,
+    subtitleTrackService?: SubtitleTrackService
   ) {
     this.repository = new TimelineRepository(database, now, idFactory);
+    this.subtitleTrackService = subtitleTrackService ?? new SubtitleTrackService(database, now, idFactory);
   }
 
   getState(input: GetTimelineInput): TimelineSummary | null {
@@ -146,10 +150,12 @@ export class TimelineService {
 
   private toSummary(timeline: ReturnType<TimelineRepository["requireOwned"]>): TimelineSummary {
     const clips = this.repository.listClips(timeline.id);
-    const transcript = this.transcriptService.getMediaTranscript({
+    const context = {
       projectId: timeline.projectId,
       mediaAssetId: timeline.mediaAssetId
-    });
+    };
+    const transcript = this.transcriptService.getMediaTranscript(context);
+    const subtitleTrack = transcript ? this.subtitleTrackService.getState(context) : null;
     return {
       id: timeline.id,
       projectId: timeline.projectId,
@@ -158,7 +164,7 @@ export class TimelineService {
       outputDurationMs: clips.at(-1)?.outputEndMs ?? 0,
       currentVersionId: timeline.currentVersionId ?? "",
       clips,
-      subtitles: projectSubtitleClips(clips, transcript),
+      subtitles: subtitleTrack?.enabled ? projectSubtitleCues(clips, subtitleTrack.cues) : [],
       ...this.repository.historyFlags(timeline),
       updatedAt: timeline.updatedAt
     };

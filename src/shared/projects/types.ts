@@ -23,6 +23,11 @@ export interface DeleteProjectInput {
   deleteFiles: boolean;
 }
 
+export interface UpdateProjectSettingsInput {
+  projectId: string;
+  settings: Partial<ProjectSettings>;
+}
+
 export interface ProjectWorkspacePaths {
   mediaDir: string;
   analysisDir: string;

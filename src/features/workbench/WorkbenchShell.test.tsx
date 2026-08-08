@@ -43,7 +43,8 @@ beforeEach(() => {
       open: vi.fn(),
       listRecent: vi.fn().mockResolvedValue([]),
       removeRecent: vi.fn(),
-      delete: vi.fn()
+      delete: vi.fn(),
+      updateSettings: vi.fn()
     },
     media: {
       selectImportFiles: vi.fn().mockResolvedValue({ filePaths: [] }),
@@ -106,7 +107,7 @@ describe("WorkbenchShell", () => {
     expect(screen.getByTitle("设置（暂未开放）")).toBeDisabled();
     expect(screen.getByTitle("折叠面板（暂未开放）")).toBeDisabled();
     expect(screen.getByTitle("播放")).toBeDisabled();
-    expect(screen.getByTitle("填满预览")).toBeDisabled();
+    expect(screen.getByTitle("重置主体位置")).toBeDisabled();
     expect(screen.getByTitle("撤销")).toBeDisabled();
     expect(screen.getByRole("region", { name: "素材导入" })).toHaveTextContent("MP4 / MOV");
     expect(screen.getByRole("region", { name: "Provider 设置" })).toHaveTextContent("Codex");

@@ -91,6 +91,40 @@ export const transcriptSegments = sqliteTable("transcript_segments", {
   position: integer("position").notNull()
 });
 
+export const subtitleTracks = sqliteTable("subtitle_tracks", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mediaAssetId: text("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  transcriptId: text("transcript_id").notNull().references(() => transcripts.id, { onDelete: "cascade" }),
+  enabled: integer("enabled").notNull(),
+  style: text("style", { enum: ["basic"] }).notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
+export const subtitleCues = sqliteTable("subtitle_cues", {
+  id: text("id").primaryKey(),
+  trackId: text("track_id").notNull().references(() => subtitleTracks.id, { onDelete: "cascade" }),
+  transcriptSegmentId: text("transcript_segment_id").notNull().references(() => transcriptSegments.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  originalText: text("original_text").notNull(),
+  hidden: integer("hidden").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
+export const cropSettings = sqliteTable("crop_settings", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mediaAssetId: text("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  aspectRatio: text("aspect_ratio", { enum: ["16:9", "9:16", "1:1"] }).notNull(),
+  cropX: integer("crop_x").notNull(),
+  cropY: integer("crop_y").notNull(),
+  cropScale: integer("crop_scale").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull()
+});
+
 export const agentRuns = sqliteTable("agent_runs", {
   id: text("id").primaryKey(),
   projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
@@ -207,6 +241,9 @@ export type ProviderConfigRow = typeof providerConfigs.$inferSelect;
 export type MediaTaskRow = typeof mediaTasks.$inferSelect;
 export type TranscriptRow = typeof transcripts.$inferSelect;
 export type TranscriptSegmentRow = typeof transcriptSegments.$inferSelect;
+export type SubtitleTrackRow = typeof subtitleTracks.$inferSelect;
+export type SubtitleCueRow = typeof subtitleCues.$inferSelect;
+export type CropSettingsRow = typeof cropSettings.$inferSelect;
 export type AgentRunRow = typeof agentRuns.$inferSelect;
 export type AgentRunStepRow = typeof agentRunSteps.$inferSelect;
 export type AnalysisResultRow = typeof analysisResults.$inferSelect;

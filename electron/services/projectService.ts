@@ -118,6 +118,23 @@ export class ProjectService {
     }
   }
 
+  updateSettings(projectId: string, changes: Partial<ProjectSettings>): ProjectSummary {
+    const row = this.getActiveProjectRow(projectId);
+    const settings = { ...parseSettings(row.settingsJson), ...changes };
+    const timestamp = this.now();
+    this.database.db.update(projects).set({
+      settingsJson: JSON.stringify(settings),
+      updatedAt: timestamp
+    }).where(eq(projects.id, projectId)).run();
+    writeProjectMetadata(row.projectPath, {
+      id: row.id,
+      name: row.name,
+      settings,
+      createdAt: row.createdAt
+    });
+    return this.toSummary({ ...row, settingsJson: JSON.stringify(settings), updatedAt: timestamp });
+  }
+
   getWorkspacePaths(projectPath: string): ProjectWorkspacePaths {
     return getProjectWorkspacePaths(projectPath);
   }

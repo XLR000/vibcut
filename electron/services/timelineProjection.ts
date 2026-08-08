@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { TimelineClipSummary, TimelineSubtitleClipSummary } from "../../src/shared/timeline/types";
 import type { TranscriptSummary } from "../../src/shared/transcripts/types";
+import type { SubtitleCueSummary } from "../../src/shared/subtitles/types";
 
 const clipSchema = z.object({
   id: z.string().min(1),
@@ -52,6 +53,28 @@ export function projectSubtitleClips(
         id: `${segment.id}:${clip.id}`,
         transcriptSegmentId: segment.id,
         text: segment.text,
+        sourceStartMs,
+        sourceEndMs,
+        outputStartMs: clip.outputStartMs + sourceStartMs - clip.sourceStartMs,
+        outputEndMs: clip.outputStartMs + sourceEndMs - clip.sourceStartMs
+      }];
+    })
+  ).sort((left, right) => left.outputStartMs - right.outputStartMs);
+}
+
+export function projectSubtitleCues(
+  clips: TimelineClipSummary[],
+  cues: SubtitleCueSummary[]
+): TimelineSubtitleClipSummary[] {
+  return clips.flatMap((clip) =>
+    cues.filter((cue) => !cue.hidden).flatMap((cue) => {
+      const sourceStartMs = Math.max(clip.sourceStartMs, cue.startMs);
+      const sourceEndMs = Math.min(clip.sourceEndMs, cue.endMs);
+      if (sourceEndMs <= sourceStartMs) return [];
+      return [{
+        id: `${cue.id}:${clip.id}`,
+        transcriptSegmentId: cue.transcriptSegmentId,
+        text: cue.text,
         sourceStartMs,
         sourceEndMs,
         outputStartMs: clip.outputStartMs + sourceStartMs - clip.sourceStartMs,

@@ -5,6 +5,7 @@ export const IPC_CHANNELS = {
   PROJECT_LIST_RECENT: "project:list-recent",
   PROJECT_REMOVE_RECENT: "project:remove-recent",
   PROJECT_DELETE: "project:delete",
+  PROJECT_UPDATE_SETTINGS: "project:update-settings",
   MEDIA_SELECT_IMPORT_FILES: "media:select-import-files",
   MEDIA_IMPORT: "media:import",
   MEDIA_LIST_PROJECT: "media:list-project",
@@ -34,6 +35,11 @@ export const IPC_CHANNELS = {
   TIMELINE_DELETE_CLIP: "timeline:delete-clip",
   TIMELINE_UNDO: "timeline:undo",
   TIMELINE_REDO: "timeline:redo",
+  SUBTITLE_TRACK_GET: "subtitle-track:get",
+  SUBTITLE_TRACK_UPDATE: "subtitle-track:update",
+  SUBTITLE_CUE_UPDATE: "subtitle-cue:update",
+  CROP_SETTINGS_GET: "crop-settings:get",
+  CROP_SETTINGS_UPDATE: "crop-settings:update",
   PROVIDER_LIST: "provider:list",
   PROVIDER_SAVE_DEFAULT: "provider:save-default"
 } as const;

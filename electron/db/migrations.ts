@@ -104,6 +104,58 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_transcripts_media_asset_id
 CREATE INDEX IF NOT EXISTS idx_transcript_segments_transcript_id
   ON transcript_segments(transcript_id, position);
 
+CREATE TABLE IF NOT EXISTS subtitle_tracks (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  transcript_id TEXT NOT NULL,
+  enabled INTEGER NOT NULL,
+  style TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE,
+  FOREIGN KEY (transcript_id) REFERENCES transcripts(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_subtitle_tracks_media_asset
+  ON subtitle_tracks(media_asset_id);
+
+CREATE TABLE IF NOT EXISTS subtitle_cues (
+  id TEXT PRIMARY KEY NOT NULL,
+  track_id TEXT NOT NULL,
+  transcript_segment_id TEXT NOT NULL,
+  text TEXT NOT NULL,
+  original_text TEXT NOT NULL,
+  hidden INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (track_id) REFERENCES subtitle_tracks(id) ON DELETE CASCADE,
+  FOREIGN KEY (transcript_segment_id) REFERENCES transcript_segments(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_subtitle_cues_segment
+  ON subtitle_cues(transcript_segment_id);
+CREATE INDEX IF NOT EXISTS idx_subtitle_cues_track
+  ON subtitle_cues(track_id);
+
+CREATE TABLE IF NOT EXISTS crop_settings (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  media_asset_id TEXT NOT NULL,
+  aspect_ratio TEXT NOT NULL,
+  crop_x INTEGER NOT NULL,
+  crop_y INTEGER NOT NULL,
+  crop_scale INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_crop_settings_media_asset
+  ON crop_settings(media_asset_id);
+
 CREATE TABLE IF NOT EXISTS agent_runs (
   id TEXT PRIMARY KEY NOT NULL,
   project_id TEXT NOT NULL,

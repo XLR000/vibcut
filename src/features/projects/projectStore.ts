@@ -110,6 +110,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   setTargetAspectRatio(targetAspectRatio) {
+    const previous = get().currentProject;
     set((state) => ({
       currentProject: state.currentProject
         ? {
@@ -119,6 +120,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         : state.currentProject,
       draftTargetAspectRatio: targetAspectRatio
     }));
+    if (previous) {
+      void getProjectApi()?.updateSettings({
+        projectId: previous.id,
+        settings: { targetAspectRatio }
+      }).then((currentProject) => {
+        if (get().currentProject?.id === currentProject.id) set({ currentProject });
+      }).catch((error: unknown) => {
+        if (get().currentProject?.id === previous.id) {
+          set({ currentProject: previous, errorMessage: getErrorMessage(error), status: "error" });
+        }
+      });
+    }
   }
 }));
 

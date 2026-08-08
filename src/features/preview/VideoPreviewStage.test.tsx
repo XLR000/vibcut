@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useMediaStore } from "../import/mediaStore";
+import { useCropSettingsStore } from "../aspect/cropSettingsStore";
 import { useMediaTaskStore } from "../media-tasks/mediaTaskStore";
 import { useProjectStore } from "../projects/projectStore";
 import { LightTimeline } from "../timeline/LightTimeline";
@@ -8,6 +9,7 @@ import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 import { useTimelineStore } from "../timeline/timelineStore";
 import { VideoPreviewStage } from "./VideoPreviewStage";
 import { resultTimeline } from "./videoPreviewTestFixtures";
+import { useSubtitleTrackStore } from "../subtitles/subtitleTrackStore";
 
 beforeEach(() => {
   useProjectStore.setState({
@@ -66,6 +68,20 @@ beforeEach(() => {
     errorMessage: null,
     scopeMessage: null
   });
+  useCropSettingsStore.setState({
+    settings: null,
+    projectId: null,
+    mediaAssetId: null,
+    status: "idle",
+    errorMessage: null
+  });
+  useSubtitleTrackStore.setState({
+    track: null,
+    projectId: null,
+    mediaAssetId: null,
+    status: "idle",
+    errorMessage: null
+  });
   window.vibcut = {
     getAppStatus: vi.fn(),
     projects: {
@@ -73,7 +89,8 @@ beforeEach(() => {
       open: vi.fn(),
       listRecent: vi.fn(),
       removeRecent: vi.fn(),
-      delete: vi.fn()
+      delete: vi.fn(),
+      updateSettings: vi.fn()
     },
     media: {
       selectImportFiles: vi.fn(),
@@ -285,5 +302,32 @@ describe("VideoPreviewStage", () => {
       .getByRole("region", { name: "视频预览" })
       .querySelector("video") as HTMLVideoElement;
     await waitFor(() => expect(previewVideo.currentTime).toBe(1.5));
+  });
+
+  it("renders the persisted ratio, framing and safe title area", () => {
+    useCropSettingsStore.setState({
+      projectId: "project-preview",
+      mediaAssetId: "asset-preview",
+      status: "ready",
+      settings: {
+        id: "crop-1",
+        projectId: "project-preview",
+        mediaAssetId: "asset-preview",
+        aspectRatio: "9:16",
+        cropX: 0.25,
+        cropY: 0.75,
+        cropScale: 1.4,
+        updatedAt: 1
+      }
+    });
+
+    render(<VideoPreviewStage />);
+
+    const region = screen.getByRole("region", { name: "视频预览" });
+    const canvas = region.querySelector(".preview-canvas") as HTMLElement;
+    const video = region.querySelector("video") as HTMLVideoElement;
+    expect(canvas).toHaveStyle({ aspectRatio: "9 / 16" });
+    expect(video).toHaveStyle({ objectPosition: "25% 75%", transform: "scale(1.4)" });
+    expect(region.querySelector(".safe-title-area")).not.toBeNull();
   });
 });

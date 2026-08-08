@@ -61,6 +61,18 @@ describe("ProjectService", () => {
     expect(fs.existsSync(project.projectPath)).toBe(true);
   });
 
+  it("persists project defaults before media is imported", () => {
+    const project = service.createProject({ name: "Ratio" });
+    now = 2_000;
+
+    const updated = service.updateSettings(project.id, { targetAspectRatio: "9:16" });
+
+    expect(updated.settings.targetAspectRatio).toBe("9:16");
+    expect(service.openProject(project.id).settings.targetAspectRatio).toBe("9:16");
+    expect(JSON.parse(fs.readFileSync(path.join(project.projectPath, "project.json"), "utf8")))
+      .toEqual(expect.objectContaining({ settings: expect.objectContaining({ targetAspectRatio: "9:16" }) }));
+  });
+
   it("deletes project files only when explicitly requested", () => {
     const keepFiles = service.createProject({ name: "Keep" });
     const deleteFiles = service.createProject({ name: "Delete" });

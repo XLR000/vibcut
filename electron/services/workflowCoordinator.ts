@@ -10,9 +10,14 @@ interface DefaultAgentRunner {
   ensureDefault: (input: GetAgentStateInput) => unknown;
 }
 
+interface DefaultSubtitleTrackRunner {
+  ensureDefault: (input: GetAgentStateInput) => unknown;
+}
+
 interface WorkflowCoordinatorOptions {
   transcripts: TranscriptEvents;
   agentRuns: DefaultAgentRunner;
+  subtitleTracks?: DefaultSubtitleTrackRunner;
   onError?: (error: unknown) => void;
 }
 
@@ -38,6 +43,7 @@ export class WorkflowCoordinator {
 
   private ensure(input: GetAgentStateInput): void {
     try {
+      this.options.subtitleTracks?.ensureDefault(input);
       this.options.agentRuns.ensureDefault(input);
     } catch (error) {
       this.options.onError?.(error);

@@ -22,7 +22,8 @@ describe("Provider setup", () => {
         open: vi.fn(),
         listRecent: vi.fn(),
         removeRecent: vi.fn(),
-        delete: vi.fn()
+        delete: vi.fn(),
+        updateSettings: vi.fn()
       },
       media: {
         selectImportFiles: vi.fn(),

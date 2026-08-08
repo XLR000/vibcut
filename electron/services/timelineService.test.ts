@@ -14,6 +14,7 @@ import {
 import { EditDecisionService } from "./editDecisionService";
 import { TimelineService } from "./timelineService";
 import { TranscriptService } from "./transcriptService";
+import { SubtitleTrackService } from "./subtitleTrackService";
 
 let tempDir: string;
 let database: AppDatabase;
@@ -90,6 +91,32 @@ describe("TimelineService", () => {
     });
     expect(timeline.clips).toHaveLength(1);
     expect(service.undo({ projectId: "project-1", timelineId: timeline.id }).clips).toHaveLength(2);
+  });
+
+  it("uses edited subtitle cues and removes disabled or hidden cues", async () => {
+    const timeline = await applyDefault();
+    const subtitles = new SubtitleTrackService(database);
+    let track = subtitles.getState({ projectId: "project-1", mediaAssetId: "video-1" })!;
+    const firstVisibleCue = track.cues.find((cue) => cue.text === "开场")!;
+    track = subtitles.updateCue({
+      projectId: "project-1",
+      cueId: firstVisibleCue.id,
+      text: "新的开场"
+    });
+    const hiddenCue = track.cues.find((cue) => cue.text === "保留句")!;
+    subtitles.updateCue({ projectId: "project-1", cueId: hiddenCue.id, hidden: true });
+
+    expect(service.getState({ projectId: "project-1", mediaAssetId: "video-1" })
+      ?.subtitles.map((subtitle) => subtitle.text)).toEqual(["新的开场", "结尾"]);
+
+    subtitles.updateTrack({
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      enabled: false
+    });
+    expect(service.getState({ projectId: "project-1", mediaAssetId: "video-1" })?.subtitles)
+      .toEqual([]);
+    expect(timeline.clips).toHaveLength(2);
   });
 
   it("keeps the previous timeline when an apply request is invalid", async () => {

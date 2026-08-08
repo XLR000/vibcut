@@ -1,7 +1,8 @@
 import type {
   CreateProjectInput,
   DeleteProjectInput,
-  ProjectSummary
+  ProjectSummary,
+  UpdateProjectSettingsInput
 } from "../projects/types";
 import type {
   ImportMediaInput,
@@ -38,6 +39,17 @@ import type {
   TimelineHistoryInput,
   TimelineSummary
 } from "../timeline/types";
+import type {
+  GetSubtitleTrackInput,
+  SubtitleTrackSummary,
+  UpdateSubtitleCueInput,
+  UpdateSubtitleTrackInput
+} from "../subtitles/types";
+import type {
+  CropSettingsSummary,
+  GetCropSettingsInput,
+  UpdateCropSettingsInput
+} from "../aspect/types";
 
 export interface AppStatus {
   name: string;
@@ -51,6 +63,7 @@ export interface ProjectApi {
   listRecent: () => Promise<ProjectSummary[]>;
   removeRecent: (projectId: string) => Promise<void>;
   delete: (input: DeleteProjectInput) => Promise<void>;
+  updateSettings: (input: UpdateProjectSettingsInput) => Promise<ProjectSummary>;
 }
 
 export interface MediaApi {
@@ -102,6 +115,17 @@ export interface TimelineApi {
   redo: (input: TimelineHistoryInput) => Promise<TimelineSummary>;
 }
 
+export interface SubtitleTrackApi {
+  getState: (input: GetSubtitleTrackInput) => Promise<SubtitleTrackSummary | null>;
+  updateTrack: (input: UpdateSubtitleTrackInput) => Promise<SubtitleTrackSummary>;
+  updateCue: (input: UpdateSubtitleCueInput) => Promise<SubtitleTrackSummary>;
+}
+
+export interface CropSettingsApi {
+  getState: (input: GetCropSettingsInput) => Promise<CropSettingsSummary>;
+  update: (input: UpdateCropSettingsInput) => Promise<CropSettingsSummary>;
+}
+
 export interface VibCutApi {
   getAppStatus: () => Promise<AppStatus>;
   projects: ProjectApi;
@@ -110,5 +134,7 @@ export interface VibCutApi {
   transcripts: TranscriptApi;
   agent?: AgentApi;
   timeline?: TimelineApi;
+  subtitleTracks?: SubtitleTrackApi;
+  cropSettings?: CropSettingsApi;
   providers: ProviderApi;
 }

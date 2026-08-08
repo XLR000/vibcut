@@ -18,7 +18,8 @@ import {
   useMediaTaskStore
 } from "../media-tasks/mediaTaskStore";
 import { VideoPreviewStage } from "../preview/VideoPreviewStage";
-import { AspectRatioSelector } from "../projects/AspectRatioSelector";
+import { AspectRatioSelector } from "../aspect/AspectRatioSelector";
+import { useCropSettingsStore } from "../aspect/cropSettingsStore";
 import { ProjectStartScreen } from "../projects/ProjectStartScreen";
 import { useProjectStore } from "../projects/projectStore";
 import { ProviderSetupPanel } from "../providers/ProviderSetupPanel";
@@ -26,6 +27,7 @@ import { ProviderStatusCard } from "../providers/ProviderStatusCard";
 import { LightTimeline } from "../timeline/LightTimeline";
 import { TranscriptPanel } from "../transcript/TranscriptPanel";
 import { SuggestionList } from "../suggestions/SuggestionList";
+import { useSubtitleTrackStore } from "../subtitles/subtitleTrackStore";
 import {
   subscribeToTranscriptionTasks,
   useTranscriptStore
@@ -58,6 +60,14 @@ export function WorkbenchShell() {
   const loadTasks = useMediaTaskStore((state) => state.load);
   const clearTranscript = useTranscriptStore((state) => state.clear);
   const clearAgent = useAgentStore((state) => state.clear);
+  const videoId = useMediaStore((state) =>
+    state.assets.find((asset) => asset.fileType === "video")?.id
+  );
+  const transcriptId = useTranscriptStore((state) => state.transcript?.id);
+  const clearCropSettings = useCropSettingsStore((state) => state.clear);
+  const loadCropSettings = useCropSettingsStore((state) => state.load);
+  const clearSubtitleTrack = useSubtitleTrackStore((state) => state.clear);
+  const loadSubtitleTrack = useSubtitleTrackStore((state) => state.load);
 
   useEffect(() => subscribeToMediaTasks(), []);
   useEffect(() => subscribeToTranscriptionTasks(), []);
@@ -69,12 +79,37 @@ export function WorkbenchShell() {
       clearTasks();
       clearTranscript();
       clearAgent();
+      clearCropSettings();
+      clearSubtitleTrack();
       return;
     }
 
     void loadProjectAssets(currentProjectId);
     void loadTasks(currentProjectId);
-  }, [clearAgent, clearAssets, clearTasks, clearTranscript, currentProjectId, loadProjectAssets, loadTasks]);
+  }, [
+    clearAgent,
+    clearAssets,
+    clearCropSettings,
+    clearSubtitleTrack,
+    clearTasks,
+    clearTranscript,
+    currentProjectId,
+    loadProjectAssets,
+    loadTasks
+  ]);
+
+  useEffect(() => {
+    if (currentProjectId && videoId) void loadCropSettings(currentProjectId, videoId);
+    else clearCropSettings();
+  }, [clearCropSettings, currentProjectId, loadCropSettings, videoId]);
+
+  useEffect(() => {
+    if (currentProjectId && videoId && transcriptId) {
+      void loadSubtitleTrack(currentProjectId, videoId);
+    } else {
+      clearSubtitleTrack();
+    }
+  }, [clearSubtitleTrack, currentProjectId, loadSubtitleTrack, transcriptId, videoId]);
 
   return (
     <main className="app-shell" aria-label="VibCut 工作台">

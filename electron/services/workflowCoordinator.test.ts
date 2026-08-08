@@ -6,6 +6,7 @@ describe("WorkflowCoordinator", () => {
   it("ensures existing transcripts and future ready events", () => {
     const listeners: Array<(transcript: TranscriptSummary) => void> = [];
     const ensureDefault = vi.fn();
+    const ensureSubtitleTrack = vi.fn();
     const coordinator = new WorkflowCoordinator({
       transcripts: {
         listContexts: () => [{
@@ -18,7 +19,8 @@ describe("WorkflowCoordinator", () => {
           return () => { listeners.splice(listeners.indexOf(next), 1); };
         }
       },
-      agentRuns: { ensureDefault }
+      agentRuns: { ensureDefault },
+      subtitleTracks: { ensureDefault: ensureSubtitleTrack }
     });
 
     coordinator.start();
@@ -26,9 +28,17 @@ describe("WorkflowCoordinator", () => {
       projectId: "project-1",
       mediaAssetId: "video-1"
     });
+    expect(ensureSubtitleTrack).toHaveBeenCalledWith({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    });
 
     listeners[0](transcript("project-2", "video-2"));
     expect(ensureDefault).toHaveBeenLastCalledWith({
+      projectId: "project-2",
+      mediaAssetId: "video-2"
+    });
+    expect(ensureSubtitleTrack).toHaveBeenLastCalledWith({
       projectId: "project-2",
       mediaAssetId: "video-2"
     });

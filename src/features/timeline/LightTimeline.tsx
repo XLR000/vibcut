@@ -3,6 +3,7 @@ import { Captions, Film, Magnet, MoreHorizontal } from "lucide-react";
 import { sourceToOutputMs, outputToSourceMs, snapOutputMs } from "../../shared/timeline/mapping";
 import { useMediaStore } from "../import/mediaStore";
 import { useProjectStore } from "../projects/projectStore";
+import { useSubtitleTrackStore } from "../subtitles/subtitleTrackStore";
 import { CutPointMarker } from "./CutPointMarker";
 import { TimelineClip } from "./TimelineClip";
 import { TimelineClipInspector } from "./TimelineClipInspector";
@@ -19,6 +20,7 @@ export function LightTimeline() {
   const requestTogglePlayback = useTimelineStore((state) => state.requestTogglePlayback);
   const [scrollLeft, setScrollLeft] = useState(0);
   const editor = useTimelineEditorStore();
+  const subtitleTrackUpdatedAt = useSubtitleTrackStore((state) => state.track?.updatedAt);
   const timeline = editor.timeline;
   const outputDurationMs = timeline?.outputDurationMs ?? duration * 1_000;
   const currentOutputMs = timeline
@@ -30,7 +32,7 @@ export function LightTimeline() {
   useEffect(() => {
     if (project && video) void editor.load(project.id, video.id);
     else editor.clear();
-  }, [project?.id, video?.id]);
+  }, [project?.id, subtitleTrackUpdatedAt, video?.id]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
