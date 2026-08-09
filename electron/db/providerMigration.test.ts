@@ -63,8 +63,10 @@ describe("provider metadata migration", () => {
         id: "legacy-provider",
         preset: "custom-responses",
         baseUrl: null,
-        lastError: null,
-        credentialConfigured: false
+        lastError: "Provider endpoint invalid",
+        credentialConfigured: false,
+        authStatus: "error",
+        isDefault: false
       })
     ]));
 

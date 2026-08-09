@@ -84,20 +84,70 @@ describe("ProviderConfigService vault integration", () => {
     await expect(vault.read(configured.id)).resolves.toBe(privateCredential("old"));
   });
 
-  it("uses physical vault presence as the source of truth for list and refresh", async () => {
+  it("atomically revokes a default third-party provider after its credential file is removed", async () => {
     const configured = await configure(privateCredential("existing"));
     fs.unlinkSync(credentialPath(configured.id));
 
-    expect(service.listProviders()).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: configured.id, credentialConfigured: false })
-    ]));
-    expect(
-      database.sqlite.prepare("SELECT credential_configured FROM provider_configs WHERE id = ?").get(configured.id)
-    ).toEqual({ credential_configured: 0 });
+    const listed = service.listProviders().find((provider) => provider.id === configured.id);
 
-    await expect(service.refreshStatuses()).resolves.toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: configured.id, credentialConfigured: false })
-    ]));
+    expect(listed).toMatchObject({
+      id: configured.id,
+      credentialConfigured: false,
+      authStatus: "not_configured",
+      isDefault: false
+    });
+    expect(
+      database.sqlite.prepare(
+        "SELECT credential_configured, auth_status, is_default FROM provider_configs WHERE id = ?"
+      ).get(configured.id)
+    ).toEqual({ credential_configured: 0, auth_status: "not_configured", is_default: 0 });
+
+    const refreshed = (await service.refreshStatuses()).find((provider) => provider.id === configured.id);
+
+    expect(refreshed).toMatchObject({
+      id: configured.id,
+      credentialConfigured: false,
+      authStatus: "not_configured",
+      isDefault: false
+    });
+    expect(
+      database.sqlite.prepare(
+        "SELECT credential_configured, auth_status, is_default FROM provider_configs WHERE id = ?"
+      ).get(configured.id)
+    ).toEqual({ credential_configured: 0, auth_status: "not_configured", is_default: 0 });
+  });
+
+  it("revokes an invalid legacy endpoint without returning its sensitive URL", async () => {
+    const configured = await configure(privateCredential("existing"));
+    const legacyEndpoint = "https://legacy-user@api.example.com/v1?query=example";
+    database.sqlite.prepare(
+      "UPDATE provider_configs SET base_url = ?, auth_status = 'connected', is_default = 1 WHERE id = ?"
+    ).run(legacyEndpoint, configured.id);
+
+    const listed = service.listProviders().find((provider) => provider.id === configured.id);
+
+    expect(listed).toMatchObject({
+      id: configured.id,
+      credentialConfigured: true,
+      baseUrl: null,
+      authStatus: "error",
+      lastError: "Provider endpoint invalid",
+      isDefault: false
+    });
+    expect(JSON.stringify(listed)).not.toContain("query=example");
+    expect(
+      database.sqlite.prepare(
+        "SELECT base_url, auth_status, last_error, is_default FROM provider_configs WHERE id = ?"
+      ).get(configured.id)
+    ).toEqual({
+      base_url: null,
+      auth_status: "error",
+      last_error: "Provider endpoint invalid",
+      is_default: 0
+    });
+
+    const refreshed = (await service.refreshStatuses()).find((provider) => provider.id === configured.id);
+    expect(refreshed).toMatchObject({ authStatus: "error", isDefault: false, baseUrl: null });
   });
 
   it("repairs a stale false database credential flag from physical vault presence", async () => {
