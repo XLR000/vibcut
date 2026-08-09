@@ -8,12 +8,21 @@ import {
 } from "./providerCommandRunner";
 
 let tempDir: string;
+const fixturePids = new Set<number>();
 
 beforeEach(() => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibcut-provider-command-"));
 });
 
 afterEach(() => {
+  for (const pid of fixturePids) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  }
+  fixturePids.clear();
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
@@ -38,6 +47,34 @@ describe("provider command runner", () => {
     controller.abort();
 
     await expect(operation).rejects.toMatchObject({ kind: "cancelled" });
+  });
+
+  it("uses SIGKILL after the fallback window when a cancelled child ignores SIGTERM", async () => {
+    const pidPath = path.join(tempDir, "ignoring-child.pid");
+    const sigtermPath = path.join(tempDir, "sigterm-observed");
+    writeFixture(`
+      const fs = require("node:fs");
+      process.on("SIGTERM", () => fs.writeFileSync(${JSON.stringify(sigtermPath)}, "ignored"));
+      fs.writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
+      setInterval(() => undefined, 1_000);
+    `);
+    const run = createRunner({}, 40);
+    const controller = new AbortController();
+    const operation = run(commandInput({ signal: controller.signal }));
+    const pid = Number(await waitForFile(pidPath));
+    fixturePids.add(pid);
+    const startedAt = Date.now();
+
+    controller.abort();
+
+    await expect(operation).rejects.toMatchObject({ kind: "cancelled" });
+    const elapsedMs = Date.now() - startedAt;
+    await waitFor(() => fs.existsSync(sigtermPath), "fixture to observe SIGTERM");
+    await waitFor(() => !isProcessAlive(pid), "fixture to exit after SIGKILL");
+    fixturePids.delete(pid);
+
+    expect(elapsedMs).toBeGreaterThanOrEqual(40);
+    expect(elapsedMs).toBeLessThan(500);
   });
 
   it("terminates the child process when its timeout expires", async () => {
@@ -125,13 +162,14 @@ describe("provider command runner", () => {
   });
 });
 
-function createRunner(extraEnvironment: NodeJS.ProcessEnv = {}) {
+function createRunner(extraEnvironment: NodeJS.ProcessEnv = {}, forceKillDelayMs?: number) {
   return createProviderCommandRunner({
     environment: {
       PATH: `${tempDir}${path.delimiter}${process.env.PATH ?? ""}`,
       HOME: tempDir,
       ...extraEnvironment
-    }
+    },
+    forceKillDelayMs
   });
 }
 
@@ -152,4 +190,27 @@ function commandInput(overrides: Partial<{
 function writeFixture(source: string, command = "codex"): void {
   const fixturePath = path.join(tempDir, command);
   fs.writeFileSync(fixturePath, `#!/usr/bin/env node\n${source}\n`, { mode: 0o755 });
+}
+
+async function waitForFile(filePath: string): Promise<string> {
+  await waitFor(() => fs.existsSync(filePath), `fixture file ${filePath}`);
+  return fs.readFileSync(filePath, "utf8");
+}
+
+async function waitFor(check: () => boolean, description: string): Promise<void> {
+  const deadline = Date.now() + 1_000;
+  while (!check()) {
+    if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${description}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    throw error;
+  }
 }

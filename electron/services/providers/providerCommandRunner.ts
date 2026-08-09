@@ -31,6 +31,7 @@ export interface CommandResult {
 
 export interface ProviderCommandRunnerOptions {
   environment?: NodeJS.ProcessEnv;
+  forceKillDelayMs?: number;
 }
 
 export class ProviderCommandError extends Error {
@@ -49,12 +50,20 @@ export function createProviderCommandRunner(
   options: ProviderCommandRunnerOptions = {}
 ): ProviderCommandRunner {
   const environment = getMinimalEnvironment(options.environment ?? process.env);
-  return (input) => runCommand(input, environment);
+  const forceKillDelayMs = options.forceKillDelayMs ?? FORCE_KILL_DELAY_MS;
+  if (!Number.isInteger(forceKillDelayMs) || forceKillDelayMs < 1) {
+    throw new Error("Provider command force-kill delay must be a positive integer");
+  }
+  return (input) => runCommand(input, environment, forceKillDelayMs);
 }
 
 export const runProviderCommand = createProviderCommandRunner();
 
-function runCommand(input: CommandInput, environment: NodeJS.ProcessEnv): Promise<CommandResult> {
+function runCommand(
+  input: CommandInput,
+  environment: NodeJS.ProcessEnv,
+  forceKillDelayMs: number
+): Promise<CommandResult> {
   assertSafeInput(input);
   if (input.signal?.aborted) {
     return Promise.reject(new ProviderCommandError("cancelled"));
@@ -92,7 +101,7 @@ function runCommand(input: CommandInput, environment: NodeJS.ProcessEnv): Promis
       if (failureKind || settled) return;
       failureKind = kind;
       child.kill("SIGTERM");
-      forceKillTimer = setTimeout(() => child.kill("SIGKILL"), FORCE_KILL_DELAY_MS);
+      forceKillTimer = setTimeout(() => child.kill("SIGKILL"), forceKillDelayMs);
       forceKillTimer.unref();
     };
     const onAbort = () => terminate("cancelled");
