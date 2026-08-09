@@ -50,7 +50,7 @@ export const providerConfigs = sqliteTable("provider_configs", {
   }),
   baseUrl: text("base_url"),
   lastError: text("last_error"),
-  credentialConfigured: integer("credential_configured"),
+  credentialConfigured: integer("credential_configured").notNull().default(0),
   isDefault: integer("is_default").notNull(),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull()
