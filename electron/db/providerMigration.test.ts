@@ -58,7 +58,7 @@ describe("provider metadata migration", () => {
       "credential_configured"
     ]));
     expect(legacyProvider).toEqual({ id: "legacy-provider", credential_configured: 0 });
-    expect(new ProviderConfigService({ database }).listProviders()).toEqual([
+    expect(new ProviderConfigService({ database }).listProviders()).toEqual(expect.arrayContaining([
       expect.objectContaining({
         id: "legacy-provider",
         preset: "custom-responses",
@@ -66,7 +66,7 @@ describe("provider metadata migration", () => {
         lastError: null,
         credentialConfigured: false
       })
-    ]);
+    ]));
 
     database.sqlite.close();
   });

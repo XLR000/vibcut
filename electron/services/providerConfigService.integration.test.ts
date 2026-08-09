@@ -30,6 +30,26 @@ afterEach(() => {
 });
 
 describe("ProviderConfigService vault integration", () => {
+  it("clears a configured credential across the vault file and SQLite metadata", async () => {
+    const configured = await configure(privateCredential("configured"));
+    const file = credentialPath(configured.id);
+
+    const cleared = await service.clearCredential(configured.id);
+
+    expect(fs.existsSync(file)).toBe(false);
+    expect(vault.has(configured.id)).toBe(false);
+    expect(
+      database.sqlite.prepare(
+        "SELECT credential_configured, auth_status FROM provider_configs WHERE id = ?"
+      ).get(configured.id)
+    ).toEqual({ credential_configured: 0, auth_status: "not_configured" });
+    expect(cleared).toMatchObject({
+      id: configured.id,
+      credentialConfigured: false,
+      authStatus: "not_configured"
+    });
+  });
+
   it("restores the prior encrypted credential when replacing it fails in SQLite", async () => {
     const configured = await configure(privateCredential("old"));
     const originalCiphertext = readCredentialFile(configured.id);
@@ -68,16 +88,16 @@ describe("ProviderConfigService vault integration", () => {
     const configured = await configure(privateCredential("existing"));
     fs.unlinkSync(credentialPath(configured.id));
 
-    expect(service.listProviders()).toEqual([
+    expect(service.listProviders()).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: configured.id, credentialConfigured: false })
-    ]);
+    ]));
     expect(
       database.sqlite.prepare("SELECT credential_configured FROM provider_configs WHERE id = ?").get(configured.id)
     ).toEqual({ credential_configured: 0 });
 
-    await expect(service.refreshStatuses()).resolves.toEqual([
+    await expect(service.refreshStatuses()).resolves.toEqual(expect.arrayContaining([
       expect.objectContaining({ id: configured.id, credentialConfigured: false })
-    ]);
+    ]));
   });
 
   it("repairs a stale false database credential flag from physical vault presence", async () => {
@@ -85,9 +105,9 @@ describe("ProviderConfigService vault integration", () => {
     database.sqlite.prepare("UPDATE provider_configs SET credential_configured = 0 WHERE id = ?")
       .run(configured.id);
 
-    expect(service.listProviders()).toEqual([
+    expect(service.listProviders()).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: configured.id, credentialConfigured: true })
-    ]);
+    ]));
     expect(
       database.sqlite.prepare("SELECT credential_configured FROM provider_configs WHERE id = ?").get(configured.id)
     ).toEqual({ credential_configured: 1 });

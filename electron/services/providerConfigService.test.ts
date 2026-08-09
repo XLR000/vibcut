@@ -48,6 +48,76 @@ describe("ProviderConfigService", () => {
     expect(providers.every((provider) => !provider.isDefault)).toBe(true);
   });
 
+  it.each(["custom-responses", "qwen-bailian"] as const)(
+    "supplements both CLI providers and refreshes them independently when SQLite contains only %s",
+    async (preset) => {
+      await providerConfigService.configure({
+        providerType: "ThirdPartyAPI",
+        preset,
+        modelId: "gpt-compatible",
+        endpoint: "https://api.example.com/v1",
+        [credentialInputKey()]: privateCredential()
+      });
+      detectionService.detectCodex.mockClear();
+      detectionService.detectClaudeCode.mockClear();
+      detectionService.detectCodex.mockResolvedValue({ status: "connected" });
+      detectionService.detectClaudeCode.mockResolvedValue({ status: "unavailable" });
+
+      expect(providerConfigService.listProviders()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ providerType: "ThirdPartyAPI", preset }),
+        expect.objectContaining({ providerType: "Codex", preset: "codex-cli" }),
+        expect.objectContaining({ providerType: "ClaudeCode", preset: "claude-code-cli" })
+      ]));
+
+      const refreshed = await providerConfigService.refreshStatuses();
+
+      expect(detectionService.detectCodex).toHaveBeenCalledTimes(1);
+      expect(detectionService.detectClaudeCode).toHaveBeenCalledTimes(1);
+      expect(refreshed).toEqual(expect.arrayContaining([
+        expect.objectContaining({ providerType: "ThirdPartyAPI", preset }),
+        expect.objectContaining({ providerType: "Codex", authStatus: "connected" }),
+        expect.objectContaining({ providerType: "ClaudeCode", authStatus: "unavailable" })
+      ]));
+    }
+  );
+
+  it("supplements only the missing CLI provider without duplicating saved CLI metadata", async () => {
+    await providerConfigService.configure({ providerType: "Codex" });
+
+    const providers = providerConfigService.listProviders();
+
+    expect(providers.filter((provider) => (
+      provider.providerType === "Codex" && provider.preset === "codex-cli"
+    ))).toHaveLength(1);
+    expect(providers.filter((provider) => (
+      provider.providerType === "ClaudeCode" && provider.preset === "claude-code-cli"
+    ))).toHaveLength(1);
+  });
+
+  it("continues refreshing Claude and third-party summaries when Codex detection rejects", async () => {
+    await providerConfigService.configure({
+      providerType: "ThirdPartyAPI",
+      preset: "custom-responses",
+      modelId: "gpt-compatible",
+      endpoint: "https://api.example.com/v1",
+      [credentialInputKey()]: privateCredential()
+    });
+    detectionService.detectCodex.mockClear();
+    detectionService.detectClaudeCode.mockClear();
+    detectionService.detectCodex.mockRejectedValue(new Error("detector failed"));
+    detectionService.detectClaudeCode.mockResolvedValue({ status: "connected" });
+
+    const refreshed = await providerConfigService.refreshStatuses();
+
+    expect(detectionService.detectCodex).toHaveBeenCalledTimes(1);
+    expect(detectionService.detectClaudeCode).toHaveBeenCalledTimes(1);
+    expect(refreshed).toEqual(expect.arrayContaining([
+      expect.objectContaining({ providerType: "ThirdPartyAPI", preset: "custom-responses" }),
+      expect.objectContaining({ providerType: "Codex", authStatus: "error", lastError: "Provider detection failed" }),
+      expect.objectContaining({ providerType: "ClaudeCode", authStatus: "connected" })
+    ]));
+  });
+
   it("configures Qwen metadata, stores its credential only in the vault, and returns a summary", async () => {
     const credential = privateCredential();
 

@@ -77,11 +77,23 @@ export class ProviderConfigService {
       .orderBy(desc(providerConfigs.isDefault), desc(providerConfigs.updatedAt))
       .all();
 
-    if (savedProviders.length > 0) {
-      return savedProviders.map((provider) => this.toSummary(provider));
+    if (savedProviders.length === 0) {
+      return (Object.keys(PROVIDER_LABELS) as ProviderType[]).map((providerType) => this.defaultSummary(providerType));
     }
 
-    return (Object.keys(PROVIDER_LABELS) as ProviderType[]).map((providerType) => ({
+    const summaries = savedProviders.map((provider) => this.toSummary(provider));
+    const configuredPresets = new Set(
+      summaries.map((provider) => `${provider.providerType}:${provider.preset}`)
+    );
+    const missingCliProviders = (['Codex', 'ClaudeCode'] as const).filter((providerType) => (
+      !configuredPresets.has(`${providerType}:${DEFAULT_PROVIDER_PRESET[providerType]}`)
+    ));
+
+    return [...summaries, ...missingCliProviders.map((providerType) => this.defaultSummary(providerType))];
+  }
+
+  private defaultSummary(providerType: ProviderType): ProviderConfigSummary {
+    return {
       id: providerType,
       providerType,
       displayName: PROVIDER_LABELS[providerType],
@@ -95,7 +107,7 @@ export class ProviderConfigService {
       isDefault: false,
       createdAt: 0,
       updatedAt: 0
-    }));
+    };
   }
 
   getDefaultProvider(): ProviderConfigSummary | null {
@@ -179,22 +191,34 @@ export class ProviderConfigService {
     const refreshed: ProviderConfigSummary[] = [];
     for (const provider of providers) {
       if (provider.providerType === "Codex" || provider.providerType === "ClaudeCode") {
-        const detection = provider.providerType === "Codex"
-          ? await this.detectionService.detectCodex()
-          : await this.detectionService.detectClaudeCode();
+        const detection = await this.detectCliStatus(provider.providerType);
         const savedProvider = this.database.db
           .select({ id: providerConfigs.id })
           .from(providerConfigs)
           .where(eq(providerConfigs.id, provider.id))
           .get();
         refreshed.push(savedProvider
-          ? this.persistConnectionStatus(provider, detection.status, null)
-          : { ...provider, authStatus: detection.status, lastError: null });
+          ? this.persistConnectionStatus(provider, detection.status, detection.lastError)
+          : { ...provider, authStatus: detection.status, lastError: detection.lastError });
       } else {
         refreshed.push(provider);
       }
     }
     return refreshed;
+  }
+
+  private async detectCliStatus(providerType: "Codex" | "ClaudeCode"): Promise<{
+    status: ProviderAuthStatus;
+    lastError: string | null;
+  }> {
+    try {
+      const detection = providerType === "Codex"
+        ? await this.detectionService.detectCodex()
+        : await this.detectionService.detectClaudeCode();
+      return { status: detection.status, lastError: null };
+    } catch {
+      return { status: "error", lastError: "Provider detection failed" };
+    }
   }
 
   private async getConnectionStatus(provider: ProviderConfigSummary): Promise<{
