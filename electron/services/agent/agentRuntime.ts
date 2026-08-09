@@ -44,7 +44,7 @@ export class AgentRuntime {
     }
     const detections = await adapter.analyze({
       transcript: input.transcript,
-      instruction: input.instruction,
+      instruction: userInstruction(input.instruction, input.skillRules),
       skillRules: input.skillRules ?? "",
       provider: input.provider,
       localDetections,
@@ -53,6 +53,12 @@ export class AgentRuntime {
     assertNotAborted(input.signal);
     return { detections, providerType: input.provider.providerType };
   }
+}
+
+function userInstruction(instruction: string, skillRules?: string): string {
+  if (!skillRules) return instruction;
+  const suffix = `\n\n以下是本次选用的 Skill 规则：\n${skillRules}`;
+  return instruction.endsWith(suffix) ? instruction.slice(0, -suffix.length) : instruction;
 }
 
 function assertNotAborted(signal?: AbortSignal): void {

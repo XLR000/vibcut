@@ -21,14 +21,22 @@ export class CodexProviderAdapter implements AgentProviderAdapter {
   readonly providerType = "Codex" as const;
   private readonly runCommand: ProviderCommandRunner;
   private readonly createTemporaryDirectory: () => Promise<string>;
+  private readonly writeSchemaFile: (filePath: string, contents: string) => Promise<void>;
 
   constructor(options: {
     runCommand?: ProviderCommandRunner;
     createTemporaryDirectory?: () => Promise<string>;
+    writeSchemaFile?: (filePath: string, contents: string) => Promise<void>;
   } = {}) {
     this.runCommand = options.runCommand ?? runProviderCommand;
     this.createTemporaryDirectory = options.createTemporaryDirectory ?? (() =>
       fs.mkdtemp(path.join(os.tmpdir(), "vibcut-codex-agent-")));
+    this.writeSchemaFile = options.writeSchemaFile ?? ((filePath, contents) =>
+      fs.writeFile(filePath, contents, {
+        encoding: "utf8",
+        flag: "wx",
+        mode: 0o600
+      }));
   }
 
   async analyze(input: AgentProviderInput) {
@@ -36,37 +44,34 @@ export class CodexProviderAdapter implements AgentProviderAdapter {
     assertProviderType(input.provider, this.providerType);
     const prompt = buildModelAnalysisPrompt(input);
     const cwd = await this.createTemporaryDirectory();
-    const schemaPath = path.join(cwd, OUTPUT_SCHEMA_FILE);
-    await fs.writeFile(schemaPath, JSON.stringify(MODEL_DETECTION_SCHEMA), {
-      encoding: "utf8",
-      flag: "wx",
-      mode: 0o600
-    });
-
     let stdout: string;
     try {
-      const result = await this.runCommand({
-        command: "codex",
-        args: [
-          "exec",
-          "--ephemeral",
-          "--sandbox",
-          "read-only",
-          "--ignore-rules",
-          "--skip-git-repo-check",
-          "--output-schema",
-          schemaPath,
-          "-"
-        ],
-        cwd,
-        stdin: prompt,
-        timeoutMs: ANALYSIS_TIMEOUT_MS,
-        signal: input.signal
-      });
-      stdout = result.stdout;
-    } catch {
-      assertAgentNotAborted(input.signal);
-      throw new Error("Codex Agent 分析失败");
+      try {
+        const schemaPath = path.join(cwd, OUTPUT_SCHEMA_FILE);
+        await this.writeSchemaFile(schemaPath, JSON.stringify(MODEL_DETECTION_SCHEMA));
+        const result = await this.runCommand({
+          command: "codex",
+          args: [
+            "exec",
+            "--ephemeral",
+            "--sandbox",
+            "read-only",
+            "--ignore-rules",
+            "--skip-git-repo-check",
+            "--output-schema",
+            schemaPath,
+            "-"
+          ],
+          cwd,
+          stdin: prompt,
+          timeoutMs: ANALYSIS_TIMEOUT_MS,
+          signal: input.signal
+        });
+        stdout = result.stdout;
+      } catch {
+        assertAgentNotAborted(input.signal);
+        throw new Error("Codex Agent 分析失败");
+      }
     } finally {
       await fs.rm(cwd, { recursive: true, force: true });
     }
