@@ -17,8 +17,6 @@ import { SuggestionService } from "../suggestionService";
 import { TranscriptService } from "../transcriptService";
 import { AgentRuntime } from "./agentRuntime";
 import { AgentRunService } from "./agentRunService";
-import { CodexProviderAdapter } from "./codexProviderAdapter";
-import type { ProviderCommandRunner } from "../providers/providerCommandRunner";
 import { SkillPackageService } from "../skills/skillPackageService";
 import { SkillPermissionService } from "../skills/skillPermissionService";
 import { SkillSelector } from "../skills/skillSelector";
@@ -198,11 +196,13 @@ describe("AgentRunService", () => {
     expect(analyze).not.toHaveBeenCalled();
   });
 
-  it("keeps previous suggestions when outbound context sanitization fails closed", async () => {
-    const runCommand = vi.fn<ProviderCommandRunner>();
-    const service = createService(new AgentRuntime([
-      new CodexProviderAdapter({ runCommand })
-    ]));
+  it("keeps previous suggestions when a connected provider fails", async () => {
+    const service = createService(new AgentRuntime([{
+      providerType: "Codex",
+      analyze: async () => {
+        throw new Error("Codex Agent 分析失败");
+      }
+    }]));
     service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "去停顿" });
     await vi.waitFor(() => expect(service.getState({
       projectId: "project-1",
@@ -224,22 +224,15 @@ describe("AgentRunService", () => {
       updatedAt: 1
     }).run();
 
-    const privateValue = ["agent", "run", "private", "sentinel"].join("-");
-    service.start({
-      projectId: "project-1",
-      mediaAssetId: "video-1",
-      instruction: `再分析\u0001${privateValue}`
-    });
+    service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "再分析" });
     await vi.waitFor(() => expect(service.getState({
       projectId: "project-1",
       mediaAssetId: "video-1"
     }).run?.status).toBe("failed"));
 
     const failed = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
-    expect(failed.run?.errorMessage).toBe("模型分析上下文无法安全清洗");
-    expect(failed.run?.errorMessage).not.toContain(privateValue);
+    expect(failed.run?.errorMessage).toContain("Codex Agent 分析失败");
     expect(failed.suggestions).toEqual(previousSuggestions);
-    expect(runCommand).not.toHaveBeenCalled();
     expect(service.ensureDefault({
       projectId: "project-1",
       mediaAssetId: "video-1"

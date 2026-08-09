@@ -10,10 +10,9 @@ import {
   assertAgentNotAborted,
   assertProviderType,
   buildModelAnalysisPrompt,
-  parseAndMergeModelResponse,
-  type AgentProviderAdapter,
-  type AgentProviderInput
-} from "./providerAdapters";
+  parseAndMergeModelResponse
+} from "./providerAdapterSupport";
+import type { AgentProviderAdapter, AgentProviderInput } from "./providerAdapterContract";
 
 const ANALYSIS_TIMEOUT_MS = 60_000;
 const OUTPUT_SCHEMA_FILE = "model-detections.schema.json";

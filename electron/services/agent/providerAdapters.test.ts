@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  buildModelAnalysisPrompt,
-  createProviderAdapters,
-  type AgentProviderInput
-} from "./providerAdapters";
+import { createProviderAdapters, type AgentProviderInput } from "./providerAdapters";
+import { buildModelAnalysisPrompt } from "./providerAdapterSupport";
 
 describe("createProviderAdapters", () => {
   it("constructs exactly one adapter for every supported provider type", () => {

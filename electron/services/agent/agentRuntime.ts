@@ -7,7 +7,7 @@ import {
   analyzeTalkingHead,
   type TalkingHeadDetection
 } from "../skills/builtinTalkingHeadSkill";
-import type { AgentProviderAdapter } from "./providerAdapters";
+import type { AgentProviderAdapter } from "./providerAdapterContract";
 
 export interface AgentRuntimeResult {
   detections: TalkingHeadDetection[];

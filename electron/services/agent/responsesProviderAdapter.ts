@@ -5,10 +5,9 @@ import { OutboundContextPrivacyError } from "./outboundContextSanitizer";
 import {
   assertAgentNotAborted,
   assertProviderType,
-  buildModelAnalysisPrompt,
-  type AgentProviderAdapter,
-  type AgentProviderInput
-} from "./providerAdapters";
+  buildModelAnalysisPrompt
+} from "./providerAdapterSupport";
+import type { AgentProviderAdapter, AgentProviderInput } from "./providerAdapterContract";
 
 export type ProviderCredentialResolver = (providerId: string) => Promise<string | null>;
 
