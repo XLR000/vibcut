@@ -14,13 +14,9 @@ beforeEach(() => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibcut-provider-command-"));
 });
 
-afterEach(() => {
+afterEach(async () => {
   for (const pid of fixturePids) {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-    }
+    await cleanupFixtureProcess(pid);
   }
   fixturePids.clear();
   fs.rmSync(tempDir, { recursive: true, force: true });
@@ -50,18 +46,11 @@ describe("provider command runner", () => {
   });
 
   it("uses SIGKILL after the fallback window when a cancelled child ignores SIGTERM", async () => {
-    const pidPath = path.join(tempDir, "ignoring-child.pid");
-    const sigtermPath = path.join(tempDir, "sigterm-observed");
-    writeFixture(`
-      const fs = require("node:fs");
-      process.on("SIGTERM", () => fs.writeFileSync(${JSON.stringify(sigtermPath)}, "ignored"));
-      fs.writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
-      setInterval(() => undefined, 1_000);
-    `);
+    const fixture = writeSigtermIgnoringFixture();
     const run = createRunner({}, 40);
     const controller = new AbortController();
     const operation = run(commandInput({ signal: controller.signal }));
-    const pid = Number(await waitForFile(pidPath));
+    const pid = Number(await waitForFile(fixture.pidPath));
     fixturePids.add(pid);
     const startedAt = Date.now();
 
@@ -69,12 +58,39 @@ describe("provider command runner", () => {
 
     await expect(operation).rejects.toMatchObject({ kind: "cancelled" });
     const elapsedMs = Date.now() - startedAt;
-    await waitFor(() => fs.existsSync(sigtermPath), "fixture to observe SIGTERM");
+    await waitFor(() => fs.existsSync(fixture.sigtermPath), "fixture to observe SIGTERM");
     await waitFor(() => !isProcessAlive(pid), "fixture to exit after SIGKILL");
     fixturePids.delete(pid);
 
     expect(elapsedMs).toBeGreaterThanOrEqual(40);
     expect(elapsedMs).toBeLessThan(500);
+  });
+
+  it("uses SIGKILL after the fallback window when a timed-out child ignores SIGTERM", async () => {
+    const fixture = writeSigtermIgnoringFixture();
+    const run = createRunner({}, 40);
+    const operation = run(commandInput({ timeoutMs: 1_500 }));
+    const outcome = operation.then(
+      () => ({ type: "resolved" as const }),
+      (reason: unknown) => ({ type: "rejected" as const, reason })
+    );
+    let pid: number | null = null;
+
+    try {
+      pid = Number(await waitForFile(fixture.pidPath));
+      fixturePids.add(pid);
+      const fixturePid = pid;
+
+      await expect(outcome).resolves.toMatchObject({
+        type: "rejected",
+        reason: { kind: "timeout" }
+      });
+      await waitFor(() => fs.existsSync(fixture.sigtermPath), "fixture to observe SIGTERM");
+      await waitFor(() => !isProcessAlive(fixturePid), "fixture to exit after SIGKILL");
+    } finally {
+      if (pid === null) await outcome;
+      else await cleanupFixtureProcess(pid);
+    }
   });
 
   it("terminates the child process when its timeout expires", async () => {
@@ -192,6 +208,18 @@ function writeFixture(source: string, command = "codex"): void {
   fs.writeFileSync(fixturePath, `#!/usr/bin/env node\n${source}\n`, { mode: 0o755 });
 }
 
+function writeSigtermIgnoringFixture(): { pidPath: string; sigtermPath: string } {
+  const pidPath = path.join(tempDir, "ignoring-child.pid");
+  const sigtermPath = path.join(tempDir, "sigterm-observed");
+  writeFixture(`
+    const fs = require("node:fs");
+    process.on("SIGTERM", () => fs.writeFileSync(${JSON.stringify(sigtermPath)}, "ignored"));
+    fs.writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
+    setInterval(() => undefined, 1_000);
+  `);
+  return { pidPath, sigtermPath };
+}
+
 async function waitForFile(filePath: string): Promise<string> {
   await waitFor(() => fs.existsSync(filePath), `fixture file ${filePath}`);
   return fs.readFileSync(filePath, "utf8");
@@ -213,4 +241,12 @@ function isProcessAlive(pid: number): boolean {
     if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
     throw error;
   }
+}
+
+async function cleanupFixtureProcess(pid: number): Promise<void> {
+  if (isProcessAlive(pid)) {
+    process.kill(pid, "SIGKILL");
+    await waitFor(() => !isProcessAlive(pid), "fixture cleanup");
+  }
+  fixturePids.delete(pid);
 }
