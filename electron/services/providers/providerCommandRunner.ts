@@ -158,14 +158,45 @@ function assertSafeInput(input: CommandInput): void {
   if (!Number.isInteger(input.timeoutMs) || input.timeoutMs < 1 || input.timeoutMs > PROVIDER_COMMAND_MAX_TIMEOUT_MS) {
     throw new Error(`Provider command timeout must be between 1 and ${PROVIDER_COMMAND_MAX_TIMEOUT_MS}ms`);
   }
-  if (!isAllowedCommand(input.command, input.args)) {
+  if (!isAllowedCommand(input.command, input.args, input.cwd)) {
     throw new Error("Provider command is not allowed");
   }
 }
 
-function isAllowedCommand(command: ProviderCommandName, args: readonly string[]): boolean {
+function isAllowedCommand(
+  command: ProviderCommandName,
+  args: readonly string[],
+  cwd: string
+): boolean {
   return (command === "codex" && args[0] === "login" && args[1] === "status" && args.length === 2) ||
-    (command === "claude" && args[0] === "auth" && args[1] === "status" && args.length === 2);
+    (command === "codex" && isAllowedCodexAnalysis(args, cwd)) ||
+    (command === "claude" && args[0] === "auth" && args[1] === "status" && args.length === 2) ||
+    (command === "claude" && isAllowedClaudeAnalysis(args));
+}
+
+function isAllowedCodexAnalysis(args: readonly string[], cwd: string): boolean {
+  if (args.length !== 9) return false;
+  const schemaPath = args[7];
+  return args[0] === "exec"
+    && args[1] === "--ephemeral"
+    && args[2] === "--sandbox"
+    && args[3] === "read-only"
+    && args[4] === "--ignore-rules"
+    && args[5] === "--skip-git-repo-check"
+    && args[6] === "--output-schema"
+    && schemaPath === path.join(cwd, "model-detections.schema.json")
+    && args[8] === "-";
+}
+
+function isAllowedClaudeAnalysis(args: readonly string[]): boolean {
+  return args.length === 7
+    && args[0] === "-p"
+    && args[1] === "--output-format"
+    && args[2] === "json"
+    && args[3] === "--permission-mode"
+    && args[4] === "plan"
+    && args[5] === "--max-turns"
+    && args[6] === "1";
 }
 
 function getMinimalEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {

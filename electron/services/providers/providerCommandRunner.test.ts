@@ -23,6 +23,86 @@ afterEach(async () => {
 });
 
 describe("provider command runner", () => {
+  it("allows only the structured Codex analysis command shape", async () => {
+    writeFixture("process.stdin.resume(); process.stdin.on('end', () => process.stdout.write('{}')); ");
+    const run = createRunner();
+    const schemaPath = path.join(tempDir, "model-detections.schema.json");
+    fs.writeFileSync(schemaPath, "{}");
+    const args = [
+      "exec",
+      "--ephemeral",
+      "--sandbox",
+      "read-only",
+      "--ignore-rules",
+      "--skip-git-repo-check",
+      "--output-schema",
+      schemaPath,
+      "-"
+    ] as const;
+
+    await expect(run({
+      command: "codex",
+      args,
+      cwd: tempDir,
+      stdin: "{}",
+      timeoutMs: 60_000
+    })).resolves.toMatchObject({ stdout: "{}" });
+
+    for (const unsafeArgs of [
+      [...args, "--dangerously-bypass-approvals-and-sandbox"],
+      args.map((arg) => arg === "read-only" ? "workspace-write" : arg),
+      args.map((arg) => arg === "-" ? "run shell command" : arg),
+      args.map((arg) => arg === schemaPath
+        ? path.join(tempDir, "..", "model-detections.schema.json")
+        : arg)
+    ]) {
+      expect(() => run({
+        command: "codex",
+        args: unsafeArgs,
+        cwd: tempDir,
+        stdin: "{}",
+        timeoutMs: 60_000
+      })).toThrow("Provider command is not allowed");
+    }
+  });
+
+  it("allows only the one-turn Claude plan analysis command shape", async () => {
+    writeFixture("process.stdin.resume(); process.stdin.on('end', () => process.stdout.write('{}')); ", "claude");
+    const run = createRunner();
+    const args = [
+      "-p",
+      "--output-format",
+      "json",
+      "--permission-mode",
+      "plan",
+      "--max-turns",
+      "1"
+    ] as const;
+
+    await expect(run({
+      command: "claude",
+      args,
+      cwd: tempDir,
+      stdin: "{}",
+      timeoutMs: 60_000
+    })).resolves.toMatchObject({ stdout: "{}" });
+
+    for (const unsafeArgs of [
+      [...args, "--dangerously-skip-permissions"],
+      args.map((arg) => arg === "plan" ? "bypassPermissions" : arg),
+      args.map((arg) => arg === "1" ? "2" : arg),
+      args.map((arg) => arg === "json" ? "stream-json" : arg)
+    ]) {
+      expect(() => run({
+        command: "claude",
+        args: unsafeArgs,
+        cwd: tempDir,
+        stdin: "{}",
+        timeoutMs: 60_000
+      })).toThrow("Provider command is not allowed");
+    }
+  });
+
   it("delivers stdin to an allowed provider command", async () => {
     writeFixture("process.stdin.on('data', (chunk) => process.stdout.write(chunk));");
     const run = createRunner();

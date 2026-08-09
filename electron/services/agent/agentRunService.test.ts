@@ -17,7 +17,6 @@ import { SuggestionService } from "../suggestionService";
 import { TranscriptService } from "../transcriptService";
 import { AgentRuntime } from "./agentRuntime";
 import { AgentRunService } from "./agentRunService";
-import { createPlaceholderProviderAdapters } from "./providerAdapters";
 import { SkillPackageService } from "../skills/skillPackageService";
 import { SkillPermissionService } from "../skills/skillPermissionService";
 import { SkillSelector } from "../skills/skillSelector";
@@ -38,7 +37,7 @@ afterEach(() => {
 
 describe("AgentRunService", () => {
   it("persists execution steps and generated suggestions", async () => {
-    const service = createService(new AgentRuntime(createPlaceholderProviderAdapters()));
+    const service = createService(new AgentRuntime([]));
     const initial = service.start({
       projectId: "project-1",
       mediaAssetId: "video-1",
@@ -197,7 +196,12 @@ describe("AgentRunService", () => {
   });
 
   it("keeps previous suggestions when a connected provider fails", async () => {
-    const service = createService(new AgentRuntime(createPlaceholderProviderAdapters()));
+    const service = createService(new AgentRuntime([{
+      providerType: "Codex",
+      analyze: async () => {
+        throw new Error("Codex Agent 分析失败");
+      }
+    }]));
     service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "去停顿" });
     await vi.waitFor(() => expect(service.getState({
       projectId: "project-1",
@@ -226,7 +230,7 @@ describe("AgentRunService", () => {
     }).run?.status).toBe("failed"));
 
     const failed = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
-    expect(failed.run?.errorMessage).toContain("Codex Agent 尚未连接");
+    expect(failed.run?.errorMessage).toContain("Codex Agent 分析失败");
     expect(failed.suggestions).toEqual(previousSuggestions);
     expect(service.ensureDefault({
       projectId: "project-1",

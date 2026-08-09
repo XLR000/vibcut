@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProviderConfigSummary } from "../../../src/shared/providers/types";
 import type { TranscriptSummary } from "../../../src/shared/transcripts/types";
 import { AgentRuntime } from "./agentRuntime";
-import { createPlaceholderProviderAdapters } from "./providerAdapters";
 
 const transcript: TranscriptSummary = {
   id: "transcript-1",
@@ -37,7 +36,7 @@ const transcript: TranscriptSummary = {
 
 describe("AgentRuntime", () => {
   it("uses the local built-in skill when no cloud provider is connected", async () => {
-    const runtime = new AgentRuntime(createPlaceholderProviderAdapters());
+    const runtime = new AgentRuntime([]);
 
     await expect(runtime.analyze({
       transcript,
@@ -49,14 +48,19 @@ describe("AgentRuntime", () => {
     }));
   });
 
-  it("surfaces an unavailable connected provider for retry", async () => {
-    const runtime = new AgentRuntime(createPlaceholderProviderAdapters());
+  it("surfaces a redacted connected-provider failure for retry", async () => {
+    const runtime = new AgentRuntime([{
+      providerType: "Codex",
+      analyze: vi.fn(async () => {
+        throw new Error("Codex Agent 分析失败");
+      })
+    }]);
 
     await expect(runtime.analyze({
       transcript,
       instruction: "去停顿",
       provider: provider("Codex")
-    })).rejects.toThrow("Codex Agent 尚未连接");
+    })).rejects.toThrow("Codex Agent 分析失败");
   });
 
   it("delegates to the matching connected provider adapter", async () => {
@@ -71,6 +75,7 @@ describe("AgentRuntime", () => {
     expect(analyze).toHaveBeenCalledWith(expect.objectContaining({
       transcript,
       instruction: "少删例子",
+      provider: provider("ClaudeCode"),
       localDetections: expect.any(Array)
     }));
   });

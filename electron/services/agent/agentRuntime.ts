@@ -38,6 +38,7 @@ export class AgentRuntime {
     const detections = await adapter.analyze({
       transcript: input.transcript,
       instruction: input.instruction,
+      provider: input.provider,
       localDetections,
       signal: input.signal
     });

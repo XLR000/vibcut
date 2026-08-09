@@ -23,7 +23,7 @@ import { ProviderCredentialVault } from "./security/providerCredentialVault";
 import { TranscriptService } from "./services/transcriptService";
 import { AgentRuntime } from "./services/agent/agentRuntime";
 import { AgentRunService } from "./services/agent/agentRunService";
-import { createPlaceholderProviderAdapters } from "./services/agent/providerAdapters";
+import { createProviderAdapters } from "./services/agent/providerAdapters";
 import { SuggestionService } from "./services/suggestionService";
 import { LocalWhisperProvider } from "./services/transcription/localWhisperProvider";
 import { TransformersWhisperProvider } from "./services/transcription/transformersWhisperProvider";
@@ -154,7 +154,9 @@ app.whenReady().then(async () => {
     transcriptService,
     suggestionService,
     providerConfigService,
-    runtime: new AgentRuntime(createPlaceholderProviderAdapters()),
+    runtime: new AgentRuntime(createProviderAdapters({
+      resolveCredential: (providerId) => providerCredentialVault.read(providerId)
+    })),
     skillSelector: new SkillSelector(skillPackageService),
     skillPermissions: skillPermissionService
   });
