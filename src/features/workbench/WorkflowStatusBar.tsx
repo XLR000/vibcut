@@ -13,7 +13,7 @@ import { useMediaStore } from "../import/mediaStore";
 import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 import { useTranscriptStore } from "../transcript/transcriptStore";
 
-export type WorkflowDestination = "suggestions" | "transcript" | "media";
+export type WorkflowDestination = "suggestions" | "transcript" | "media" | "timeline";
 type StageState = "pending" | "running" | "ready" | "done" | "cancelled" | "error";
 
 interface WorkflowStage {
@@ -110,12 +110,12 @@ function buildStages(input: {
   timelineError: string | null;
 }): WorkflowStage[] {
   const mediaState: StageState = input.hasVideo ? "done" : input.mediaError ? "error" : "pending";
-  const transcriptState: StageState = input.hasTranscript
-    ? "done"
+  const transcriptState: StageState = input.transcriptError
+    ? "error"
     : input.transcriptRunning
       ? "running"
-      : input.transcriptError
-        ? "error"
+      : input.hasTranscript
+        ? "done"
         : "pending";
   const suggestionState: StageState = input.runStatus === "succeeded"
     ? input.suggestionCount > 0 ? "ready" : "done"
@@ -126,20 +126,20 @@ function buildStages(input: {
         : input.runStatus === "failed" || input.agentError
           ? "error"
           : "pending";
-  const timelineState: StageState = input.hasTimeline
-    ? "done"
+  const timelineState: StageState = input.timelineStatus === "error" || input.timelineError
+    ? "error"
     : input.timelineStatus === "applying" || input.timelineStatus === "saving"
       ? "running"
-      : input.timelineStatus === "error" || input.timelineError
-        ? "error"
+      : input.hasTimeline
+        ? "done"
         : input.suggestionCount > 0
           ? "ready"
           : "pending";
 
   return [
     { id: "media", label: "素材", detail: input.hasVideo ? "已导入" : mediaState === "error" ? "需处理" : "待导入", state: mediaState, destination: "media", icon: Video },
-    { id: "transcript", label: "字幕", detail: input.hasTranscript ? "已就绪" : transcriptState === "running" ? "处理中" : transcriptState === "error" ? "需处理" : "等待素材", state: transcriptState, destination: "transcript", icon: FileText },
+    { id: "transcript", label: "字幕", detail: transcriptState === "done" ? "已就绪" : transcriptState === "running" ? "处理中" : transcriptState === "error" ? "需处理" : "等待素材", state: transcriptState, destination: "transcript", icon: FileText },
     { id: "suggestions", label: "建议", detail: suggestionState === "ready" ? `${input.suggestionCount} 条待复核` : suggestionState === "done" ? "分析完成" : input.runStatus === "awaiting_permission" ? "等待授权" : suggestionState === "running" ? "分析中" : suggestionState === "cancelled" ? "已取消，可重跑" : suggestionState === "error" ? "需处理" : "等待字幕", state: suggestionState, destination: "suggestions", icon: ListChecks },
-    { id: "timeline", label: "时间线", detail: input.hasTimeline ? "已生成" : timelineState === "ready" ? "待应用" : timelineState === "running" ? "生成中" : timelineState === "error" ? "需处理" : "等待建议", state: timelineState, destination: "suggestions", icon: Scissors }
+    { id: "timeline", label: "时间线", detail: timelineState === "done" ? "已生成" : timelineState === "ready" ? "待应用" : timelineState === "running" ? "生成中" : timelineState === "error" ? "需处理" : "等待建议", state: timelineState, destination: "timeline", icon: Scissors }
   ];
 }

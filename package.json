@@ -16,7 +16,7 @@
     "package:verify": "tsx tests/package/verifyPackagedApp.ts",
     "rebuild:native": "electron-rebuild -f -w better-sqlite3",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p electron/tsconfig.json",
-    "test": "COREPACK_HOME=/tmp/vibcut-corepack corepack pnpm rebuild better-sqlite3 && vitest run",
+    "test": "pnpm rebuild better-sqlite3 && vitest run",
     "test:e2e": "pnpm build && pnpm rebuild:native && playwright test",
     "test:watch": "vitest"
   },

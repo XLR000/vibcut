@@ -69,7 +69,7 @@ export function LightTimeline() {
   };
 
   return (
-    <section className="timeline" aria-label="轻量时间线">
+    <section className="timeline" aria-label="轻量时间线" tabIndex={-1}>
       <header className="timeline-header">
         <div>
           <p className="eyebrow">轻量时间线</p>

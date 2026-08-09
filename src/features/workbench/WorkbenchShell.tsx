@@ -24,6 +24,7 @@ import { ProjectStartScreen } from "../projects/ProjectStartScreen";
 import { useProjectStore } from "../projects/projectStore";
 import { ProviderSetupPanel } from "../providers/ProviderSetupPanel";
 import { ProviderStatusCard } from "../providers/ProviderStatusCard";
+import { useProviderStore } from "../providers/providerStore";
 import { LightTimeline } from "../timeline/LightTimeline";
 import { TranscriptPanel } from "../transcript/TranscriptPanel";
 import { SuggestionList } from "../suggestions/SuggestionList";
@@ -39,14 +40,24 @@ import { ExportPanel } from "../export/ExportPanel";
 import { subscribeToExportJobs, useExportStore } from "../export/exportStore";
 
 const navItems = [
-  { id: "agent", label: "Agent", icon: Bot, enabled: true },
-  { id: "media", label: "素材", icon: FolderOpen, enabled: false },
-  { id: "skills", label: "Skills", icon: Sparkles, enabled: true },
-  { id: "export", label: "导出", icon: Download, enabled: true },
-  { id: "settings", label: "设置", icon: Settings, enabled: false }
-];
+  { id: "agent", label: "Agent", icon: Bot },
+  { id: "media", label: "素材", icon: FolderOpen },
+  { id: "skills", label: "Skills", icon: Sparkles },
+  { id: "export", label: "导出", icon: Download },
+  { id: "settings", label: "设置", icon: Settings }
+] as const;
 
-type ReviewTab = WorkflowDestination;
+type SidePanel = (typeof navItems)[number]["id"];
+
+const panelCopy: Record<SidePanel, { eyebrow: string; title: string }> = {
+  agent: { eyebrow: "VibCut Agent", title: "口播成片" },
+  media: { eyebrow: "项目素材", title: "素材" },
+  skills: { eyebrow: "能力管理", title: "Skills" },
+  export: { eyebrow: "本地渲染", title: "导出" },
+  settings: { eyebrow: "运行环境", title: "设置" }
+};
+
+type ReviewTab = Exclude<WorkflowDestination, "timeline">;
 
 const reviewTabs: Array<{ id: ReviewTab; label: string; icon: typeof ListChecks }> = [
   { id: "suggestions", label: "建议", icon: ListChecks },
@@ -55,7 +66,8 @@ const reviewTabs: Array<{ id: ReviewTab; label: string; icon: typeof ListChecks 
 ];
 
 export function WorkbenchShell() {
-  const [sidePanel, setSidePanel] = useState<"agent" | "skills" | "export">("agent");
+  const [sidePanel, setSidePanel] = useState<SidePanel>("agent");
+  const [sidePanelCollapsed, setSidePanelCollapsed] = useState(false);
   const [reviewTab, setReviewTab] = useState<ReviewTab>("media");
   const currentProject = useProjectStore((state) => state.currentProject);
   const currentProjectId = currentProject?.id;
@@ -74,6 +86,7 @@ export function WorkbenchShell() {
   const clearSubtitleTrack = useSubtitleTrackStore((state) => state.clear);
   const loadSubtitleTrack = useSubtitleTrackStore((state) => state.load);
   const loadSkills = useSkillStore((state) => state.load);
+  const loadProviders = useProviderStore((state) => state.loadProviders);
   const clearExports = useExportStore((state) => state.clear);
 
   useEffect(() => subscribeToMediaTasks(), []);
@@ -81,6 +94,7 @@ export function WorkbenchShell() {
   useEffect(() => subscribeToAgentState(), []);
   useEffect(() => subscribeToExportJobs(), []);
   useEffect(() => { void loadSkills(); }, [loadSkills]);
+  useEffect(() => { void loadProviders(); }, [loadProviders]);
 
   useEffect(() => {
     if (!currentProjectId) {
@@ -122,8 +136,16 @@ export function WorkbenchShell() {
     }
   }, [clearSubtitleTrack, currentProjectId, loadSubtitleTrack, transcriptId, videoId]);
 
+  const handleWorkflowNavigate = (destination: WorkflowDestination) => {
+    if (destination === "timeline") {
+      document.querySelector<HTMLElement>('[aria-label="轻量时间线"]')?.focus();
+      return;
+    }
+    setReviewTab(destination);
+  };
+
   return (
-    <main className="app-shell" aria-label="VibCut 工作台">
+    <main className={sidePanelCollapsed ? "app-shell is-side-panel-collapsed" : "app-shell"} aria-label="VibCut 工作台">
       <aside className="rail" aria-label="主导航">
         <div className="brand-mark" aria-label="VibCut">
           VC
@@ -135,10 +157,12 @@ export function WorkbenchShell() {
             return (
               <button
                 className={active ? "rail-button is-active" : "rail-button"}
-                disabled={!item.enabled}
                 key={item.label}
-                onClick={() => item.enabled && setSidePanel(item.id as "agent" | "skills" | "export")}
-                title={item.enabled ? item.label : `${item.label}（暂未开放）`}
+                onClick={() => {
+                  setSidePanel(item.id);
+                  setSidePanelCollapsed(false);
+                }}
+                title={item.label}
                 type="button"
               >
                 <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
@@ -149,13 +173,13 @@ export function WorkbenchShell() {
         </nav>
       </aside>
 
-      <section className="side-panel" aria-label="功能面板">
+      {!sidePanelCollapsed ? <section className="side-panel" aria-label="功能面板">
         <header className="panel-header">
           <div>
-            <p className="eyebrow">{sidePanel === "agent" ? "VibCut Agent" : sidePanel === "skills" ? "能力管理" : "本地渲染"}</p>
-            <h1>{sidePanel === "agent" ? "口播成片" : sidePanel === "skills" ? "Skills" : "导出"}</h1>
+            <p className="eyebrow">{panelCopy[sidePanel].eyebrow}</p>
+            <h1>{panelCopy[sidePanel].title}</h1>
           </div>
-          <button className="icon-button" disabled title="折叠面板（暂未开放）" type="button">
+          <button className="icon-button" onClick={() => setSidePanelCollapsed(true)} title="折叠面板" type="button">
             <PanelLeftClose aria-hidden="true" size={18} />
             <span className="sr-only">折叠面板</span>
           </button>
@@ -163,9 +187,11 @@ export function WorkbenchShell() {
 
         {sidePanel === "agent" && !currentProject ? <ProjectStartScreen /> : null}
         {sidePanel === "agent" ? <AgentPanel /> : null}
+        {sidePanel === "media" ? <section aria-label="素材面板"><ImportDropzone /></section> : null}
         {sidePanel === "skills" ? <SkillPanel /> : null}
         {sidePanel === "export" ? <ExportPanel /> : null}
-      </section>
+        {sidePanel === "settings" ? <section aria-label="设置面板"><ProviderSetupPanel /></section> : null}
+      </section> : null}
 
       <section className="workspace" aria-label="剪辑工作区">
         <header className="top-status">
@@ -176,7 +202,7 @@ export function WorkbenchShell() {
           <ProviderStatusCard />
         </header>
 
-        <WorkflowStatusBar onNavigate={setReviewTab} />
+        <WorkflowStatusBar onNavigate={handleWorkflowNavigate} />
 
         <VideoPreviewStage />
         <LightTimeline />
@@ -216,7 +242,6 @@ export function WorkbenchShell() {
             <div className="media-panel-stack">
               <ImportDropzone />
               <AspectRatioSelector />
-              <ProviderSetupPanel />
             </div>
           ) : null}
         </div>

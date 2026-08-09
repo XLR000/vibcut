@@ -110,16 +110,15 @@ describe("WorkbenchShell", () => {
     await waitFor(() => expect(window.vibcut?.providers.list).toHaveBeenCalled());
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
     expect(screen.getByTitle("Agent")).toBeEnabled();
-    expect(screen.getByTitle("素材（暂未开放）")).toBeDisabled();
+    expect(screen.getByTitle("素材")).toBeEnabled();
     expect(screen.getByTitle("Skills")).toBeEnabled();
     expect(screen.getByTitle("导出")).toBeEnabled();
-    expect(screen.getByTitle("设置（暂未开放）")).toBeDisabled();
-    expect(screen.getByTitle("折叠面板（暂未开放）")).toBeDisabled();
+    expect(screen.getByTitle("设置")).toBeEnabled();
+    expect(screen.getByTitle("折叠面板")).toBeEnabled();
     expect(screen.getByTitle("播放")).toBeDisabled();
     expect(screen.getByTitle("重置主体位置")).toBeDisabled();
     expect(screen.getByTitle("撤销")).toBeDisabled();
     expect(screen.getByRole("region", { name: "素材导入" })).toHaveTextContent("MP4 / MOV");
-    expect(screen.getByRole("region", { name: "Provider 设置" })).toHaveTextContent("Codex");
     expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Agent Runtime 未连接");
     expect(screen.getByRole("region", { name: "画面比例" })).toHaveTextContent("9:16");
     expect(screen.getByRole("region", { name: "Agent 指令" })).toHaveTextContent(
@@ -127,8 +126,27 @@ describe("WorkbenchShell", () => {
     );
     fireEvent.click(screen.getByTitle("Skills"));
     expect(screen.getByRole("region", { name: "Skills 管理" })).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle("素材"));
+    expect(screen.getByRole("region", { name: "素材面板" })).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle("设置"));
+    expect(screen.getByRole("region", { name: "设置面板" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Provider 设置" })).toHaveTextContent("Codex");
     expect(screen.getByRole("region", { name: "轻量时间线" })).toHaveTextContent("视频结果");
     expect(screen.getByRole("region", { name: "轻量时间线" })).toHaveTextContent("字幕");
+  });
+
+  it("collapses the side panel and reopens it from the rail", async () => {
+    render(<WorkbenchShell />);
+
+    await waitFor(() => expect(window.vibcut?.projects.listRecent).toHaveBeenCalled());
+    const shell = screen.getByRole("main", { name: "VibCut 工作台" });
+    fireEvent.click(screen.getByTitle("折叠面板"));
+    expect(shell).toHaveClass("is-side-panel-collapsed");
+    expect(screen.queryByLabelText("功能面板")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle("设置"));
+    expect(shell).not.toHaveClass("is-side-panel-collapsed");
+    expect(screen.getByRole("region", { name: "设置面板" })).toBeInTheDocument();
   });
 
   it("switches the review panel between media, transcript, and suggestions", async () => {

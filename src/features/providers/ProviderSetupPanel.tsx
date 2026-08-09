@@ -10,8 +10,8 @@ export function ProviderSetupPanel() {
     useProviderStore();
 
   useEffect(() => {
-    void loadProviders();
-  }, [loadProviders]);
+    if (status === "idle") void loadProviders();
+  }, [loadProviders, status]);
 
   return (
     <section className="provider-setup" aria-label="Provider 设置">

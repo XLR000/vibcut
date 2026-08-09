@@ -107,6 +107,48 @@ describe("WorkflowStatusBar", () => {
     expect(screen.getByRole("button", { name: /时间线.*待应用/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /建议.*1 条待复核/ }));
     expect(onNavigate).toHaveBeenCalledWith("suggestions");
+    fireEvent.click(screen.getByRole("button", { name: /时间线.*待应用/ }));
+    expect(onNavigate).toHaveBeenCalledWith("timeline");
+  });
+
+  it("keeps transcript and timeline failures visible when stale outputs exist", () => {
+    useTranscriptStore.setState({
+      transcript: {
+        id: "transcript-1",
+        projectId: "project-1",
+        mediaAssetId: "video-1",
+        sourceAssetId: null,
+        language: "zh",
+        confidence: null,
+        createdAt: 1,
+        updatedAt: 1,
+        segments: []
+      },
+      status: "error",
+      errorMessage: "转写失败"
+    });
+    useTimelineEditorStore.setState({
+      timeline: {
+        id: "timeline-1",
+        projectId: "project-1",
+        mediaAssetId: "video-1",
+        sourceDurationMs: 3_000,
+        outputDurationMs: 3_000,
+        currentVersionId: "version-1",
+        clips: [],
+        subtitles: [],
+        canUndo: false,
+        canRedo: false,
+        updatedAt: 1
+      },
+      status: "error",
+      errorMessage: "应用失败"
+    });
+
+    render(<WorkflowStatusBar onNavigate={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: /字幕.*需处理/ })).toHaveClass("is-error");
+    expect(screen.getByRole("button", { name: /时间线.*需处理/ })).toHaveClass("is-error");
   });
 
   it("keeps a cancelled analysis visible as a recoverable state", () => {

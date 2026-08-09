@@ -70,7 +70,7 @@ export class AgentRunService {
     if (!transcript) throw new Error("请先完成当前视频的字幕转写");
     const instruction = input.instruction.trim();
     if (!instruction) throw new Error("请输入剪辑目标");
-    if ([...instruction].length > 500) throw new Error("剪辑目标不能超过 500 个字符");
+    if ([...instruction].length > 1000) throw new Error("剪辑目标不能超过 1000 个字符");
     const selection = this.selectSkill(instruction, input.skillId);
     this.cancelActiveRunForMedia(input);
 

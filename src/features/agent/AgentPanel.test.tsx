@@ -75,6 +75,13 @@ beforeEach(() => {
 });
 
 describe("AgentPanel", () => {
+  it("accepts the 1000-character instruction limit from the product spec", () => {
+    setAgentApi(vi.fn().mockResolvedValue(snapshot(null)), vi.fn());
+    render(<AgentPanel />);
+
+    expect(screen.getByLabelText("剪辑目标")).toHaveAttribute("maxlength", "1000");
+  });
+
   it("leaves automatic workflow ownership to the main process", async () => {
     const getState = vi.fn().mockResolvedValue(snapshot(null));
     const start = vi.fn().mockResolvedValue(snapshot("queued"));

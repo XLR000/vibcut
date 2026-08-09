@@ -10,7 +10,7 @@ const stateSchema = z.object({
   mediaAssetId: z.string().min(1)
 });
 const startSchema = stateSchema.extend({
-  instruction: z.string().trim().min(1).max(500),
+  instruction: z.string().trim().min(1).max(1000),
   skillId: z.string().min(1).optional()
 });
 const permissionDecisionSchema = z.object({

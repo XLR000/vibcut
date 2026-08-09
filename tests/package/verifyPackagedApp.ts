@@ -38,6 +38,22 @@ try {
   const page = await app.firstWindow();
   observePage(page);
   await page.getByRole("main", { name: "VibCut 工作台" }).waitFor({ state: "visible", timeout: 20_000 });
+  for (const [entry, panel] of [
+    ["素材", "素材面板"],
+    ["Skills", "Skills 管理"],
+    ["导出", "视频导出"],
+    ["设置", "设置面板"]
+  ] as const) {
+    await page.getByTitle(entry).click();
+    await page.getByRole("region", { name: panel }).waitFor({ state: "visible" });
+  }
+  await page.getByTitle("折叠面板").click();
+  const workspaceBox = await page.getByLabel("剪辑工作区").boundingBox();
+  if (!workspaceBox || workspaceBox.width <= 500) {
+    throw new Error(`打包应用折叠后工作区宽度异常：${workspaceBox?.width ?? 0}px`);
+  }
+  await page.getByTitle("Agent").click();
+  await page.getByRole("region", { name: "Agent 指令" }).waitFor({ state: "visible" });
   await page.waitForTimeout(500);
 
   const renderer = await page.evaluate(() => ({

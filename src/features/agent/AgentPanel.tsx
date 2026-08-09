@@ -73,7 +73,7 @@ export function AgentPanel() {
       <textarea
         aria-label="剪辑目标"
         disabled={!project || !video}
-        maxLength={500}
+        maxLength={1000}
         onChange={(event) => setInstruction(event.currentTarget.value)}
         rows={3}
         value={instruction}
