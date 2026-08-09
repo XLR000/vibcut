@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { AppDatabase } from "../db/client";
 import { providerConfigs, type ProviderConfigRow } from "../db/schema";
@@ -72,10 +72,20 @@ export class ProviderConfigService {
 
   saveDefaultProvider(input: SaveProviderConfigInput): ProviderConfigSummary {
     const timestamp = this.now();
+    const preset = input.preset ?? LEGACY_PRESET[input.providerType];
+    const existingProviderCondition = eq(providerConfigs.providerPreset, preset);
+    const legacyProviderCondition = and(
+      eq(providerConfigs.providerType, input.providerType),
+      isNull(providerConfigs.providerPreset)
+    );
     const existing = this.database.db
       .select()
       .from(providerConfigs)
-      .where(eq(providerConfigs.providerType, input.providerType))
+      .where(
+        preset === LEGACY_PRESET[input.providerType]
+          ? or(existingProviderCondition, legacyProviderCondition)
+          : existingProviderCondition
+      )
       .get();
 
     this.database.db.update(providerConfigs).set({ isDefault: 0 }).run();
@@ -87,6 +97,7 @@ export class ProviderConfigService {
           authStatus: existing.authStatus,
           modelId: input.modelId ?? existing.modelId,
           reasoningLevel: input.reasoningLevel ?? existing.reasoningLevel,
+          providerPreset: preset,
           isDefault: 1,
           updatedAt: timestamp
         })
@@ -102,7 +113,7 @@ export class ProviderConfigService {
       authStatus: "not_configured" as const,
       modelId: input.modelId ?? null,
       reasoningLevel: input.reasoningLevel ?? null,
-      providerPreset: LEGACY_PRESET[input.providerType],
+      providerPreset: preset,
       baseUrl: null,
       lastError: null,
       credentialConfigured: 0,

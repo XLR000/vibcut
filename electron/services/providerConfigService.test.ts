@@ -50,4 +50,33 @@ describe("ProviderConfigService", () => {
     expect(defaultProvider?.authStatus).toBe("not_configured");
     expect(JSON.stringify(providers)).not.toContain("sk-");
   });
+
+  it("keeps Qwen and custom Responses configurations separate by preset", () => {
+    providerConfigService.saveDefaultProvider({
+      providerType: "ThirdPartyAPI",
+      preset: "custom-responses",
+      modelId: "gpt-4.1"
+    });
+    providerConfigService.saveDefaultProvider({
+      providerType: "ThirdPartyAPI",
+      preset: "qwen-bailian",
+      modelId: "qwen-max"
+    });
+
+    const providers = providerConfigService.listProviders();
+    const customResponses = providers.find((provider) => provider.preset === "custom-responses");
+    const qwen = providers.find((provider) => provider.preset === "qwen-bailian");
+
+    expect(providers).toHaveLength(2);
+    expect(customResponses).toMatchObject({
+      providerType: "ThirdPartyAPI",
+      modelId: "gpt-4.1",
+      isDefault: false
+    });
+    expect(qwen).toMatchObject({
+      providerType: "ThirdPartyAPI",
+      modelId: "qwen-max",
+      isDefault: true
+    });
+  });
 });

@@ -20,6 +20,7 @@ export interface ProviderConfigSummary {
 
 export interface SaveProviderConfigInput {
   providerType: ProviderType;
+  preset?: ProviderPreset;
   modelId?: string;
   reasoningLevel?: string;
 }

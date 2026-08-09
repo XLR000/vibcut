@@ -5,6 +5,7 @@ import { ProviderConfigService } from "../services/providerConfigService";
 
 const saveProviderSchema = z.object({
   providerType: z.enum(["Codex", "ClaudeCode", "ThirdPartyAPI"]),
+  preset: z.enum(["codex-cli", "claude-code-cli", "qwen-bailian", "custom-responses"]).optional(),
   modelId: z.string().max(120).optional(),
   reasoningLevel: z.string().max(40).optional()
 });
