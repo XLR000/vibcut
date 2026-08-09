@@ -2,12 +2,13 @@ const REDACTED = "[redacted]";
 const UNSAFE_CONTEXT_ERROR = "模型分析上下文无法安全清洗";
 const INVALID_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
 const UNPAIRED_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u;
-const PATH_START_MARKERS = [
+const NON_POSIX_PATH_START_MARKERS = [
   /file:\/\//iu,
-  /(?:^|[\s"'`()\[\]{}<>=,:;!?，。；：！？、“”‘’])\/(?![\/\s\\])/u,
   /(?:^|[^\p{L}\p{N}_])[A-Za-z]:[\\/]/u,
   /\\\\/u
 ] as const;
+const HTTP_URL_SPAN = /\bhttps?:\/\/[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+/giu;
+const POSIX_ABSOLUTE_PATH_START = /(?<![/\\A-Za-z0-9_.~-])\/(?=[A-Za-z0-9._~-])/u;
 const CREDENTIAL_START_MARKERS = [
   /\bAuthorization\s*[:=]/iu,
   /\bBearer\s+/iu,
@@ -93,7 +94,7 @@ export function sanitizeOutboundContext(
 
 function sanitizeText(value: string, privateValues: readonly string[]): string {
   assertValidText(value);
-  assertNoMarkers(value, PATH_START_MARKERS);
+  assertNoPathMarkers(value);
 
   let sanitized = value;
   for (const privateValue of privateValues) {
@@ -110,7 +111,7 @@ export function assertOutboundTextSafe(
 ): void {
   try {
     assertValidText(value);
-    assertNoMarkers(value, PATH_START_MARKERS);
+    assertNoPathMarkers(value);
     assertNoMarkers(value, CREDENTIAL_START_MARKERS);
     if (privateValues.some((privateValue) => !privateValue || value.includes(privateValue))) {
       throw new Error(UNSAFE_CONTEXT_ERROR);
@@ -128,6 +129,12 @@ function assertValidText(value: string): void {
 
 function assertNoMarkers(value: string, patterns: readonly RegExp[]): void {
   if (patterns.some((pattern) => pattern.test(value))) throw new Error(UNSAFE_CONTEXT_ERROR);
+}
+
+function assertNoPathMarkers(value: string): void {
+  assertNoMarkers(value, NON_POSIX_PATH_START_MARKERS);
+  const withoutHttpUrls = value.replace(HTTP_URL_SPAN, (url) => " ".repeat(url.length));
+  if (POSIX_ABSOLUTE_PATH_START.test(withoutHttpUrls)) throw new Error(UNSAFE_CONTEXT_ERROR);
 }
 
 function assertValidRange(startMs: number, endMs: number): void {

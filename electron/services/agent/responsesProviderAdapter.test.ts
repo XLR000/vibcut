@@ -27,6 +27,31 @@ describe("ResponsesProviderAdapter", () => {
     expect(responsesClient.create).not.toHaveBeenCalled();
   });
 
+  it("blocks a Chinese-adjacent POSIX path and allows legal slash controls", async () => {
+    const unsafePath = "/custom-root/private file.mov";
+    const responsesClient: Pick<ResponsesClient, "create"> = {
+      create: vi.fn(async () => JSON.stringify({ detections: [] }))
+    };
+    const adapter = new ResponsesProviderAdapter({
+      responsesClient,
+      resolveCredential: async () => testCredential("chinese-adjacent")
+    });
+
+    const error = await adapter.analyze(input({
+      transcript: transcript(`请看${unsafePath}`)
+    })).catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("模型分析上下文无法安全清洗");
+    expectErrorSurfaceNotToContain(error as Error, [unsafePath]);
+    expect(responsesClient.create).not.toHaveBeenCalled();
+
+    await adapter.analyze(input({
+      transcript: transcript("参考 https://example.com/video/path、抖音/小红书和 A/B test")
+    }));
+    expect(responsesClient.create).toHaveBeenCalledOnce();
+  });
+
   it("redacts client message, stack, and business fields", async () => {
     const values = sensitiveValues();
     const responsesClient: Pick<ResponsesClient, "create"> = {

@@ -75,13 +75,30 @@ describe("sanitizeOutboundContext", () => {
 
   it("does not treat URLs, in-word slashes, or JSON slash escapes as POSIX paths", () => {
     const input = {
-      instruction: "参考 https://example.com/video/path 和抖音/小红书",
+      instruction: "参考 https://example.com/video/path?next=/Users/public 和抖音/小红书",
       skillRules: String.raw`JSON {"url":"https:\/\/example.com\/v1"}`,
       transcript: [{ startMs: 1_000, endMs: 2_000, text: "保留 A/B 对照" }],
       localCandidates: []
     };
 
     expect(sanitizeOutboundContext(input)).toEqual(input);
+  });
+
+  it.each([
+    ["文件在/Users/alice/Secret Project/video.mov", "/Users/alice/Secret Project/video.mov"],
+    ["路径是/usr/local/private tool", "/usr/local/private tool"],
+    ["请看/custom-root/private file.mov", "/custom-root/private file.mov"],
+    ["路径:/srv/private file.mov", "/srv/private file.mov"]
+  ])("fails closed on a POSIX path adjacent to Chinese text: %s", (instruction, unsafePath) => {
+    const error = captureError(() => sanitizeOutboundContext({
+      instruction,
+      skillRules: "保留事实",
+      transcript: [],
+      localCandidates: []
+    }));
+
+    expect(error.message).toBe("模型分析上下文无法安全清洗");
+    expectErrorSurfaceNotToContain(error, [unsafePath]);
   });
 
   it("fails closed on malformed text with a stable serialized error", () => {
