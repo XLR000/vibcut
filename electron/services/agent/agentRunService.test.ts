@@ -236,8 +236,8 @@ describe("AgentRunService", () => {
     }).run?.status).toBe("failed"));
 
     const failed = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
-    expect(failed.run?.errorMessage).toContain("Codex Agent 分析失败");
-    expect(JSON.stringify({ errorMessage: failed.run?.errorMessage })).not.toContain(privateValue);
+    expect(failed.run?.errorMessage).toBe("模型分析上下文无法安全清洗");
+    expect(failed.run?.errorMessage).not.toContain(privateValue);
     expect(failed.suggestions).toEqual(previousSuggestions);
     expect(runCommand).not.toHaveBeenCalled();
     expect(service.ensureDefault({

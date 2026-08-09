@@ -33,6 +33,7 @@ export class ClaudeCodeProviderAdapter implements AgentProviderAdapter {
   async analyze(input: AgentProviderInput) {
     assertAgentNotAborted(input.signal);
     assertProviderType(input.provider, this.providerType);
+    const prompt = buildModelAnalysisPrompt(input);
     const cwd = await this.createTemporaryDirectory();
 
     let stdout: string;
@@ -49,7 +50,7 @@ export class ClaudeCodeProviderAdapter implements AgentProviderAdapter {
           "1"
         ],
         cwd,
-        stdin: buildModelAnalysisPrompt(input),
+        stdin: prompt,
         timeoutMs: ANALYSIS_TIMEOUT_MS,
         signal: input.signal
       });

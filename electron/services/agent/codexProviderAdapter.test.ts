@@ -17,35 +17,36 @@ afterEach(() => {
 });
 
 describe("CodexProviderAdapter", () => {
-  it("sanitizes every outbound text field and redacts runner failures", async () => {
+  it("fails closed before starting Codex when outbound context contains a path marker", async () => {
     const values = sensitiveValues();
-    let capturedPrompt = "";
-    const runCommand = vi.fn<ProviderCommandRunner>(async (command) => {
-      capturedPrompt = command.stdin ?? "";
-      throw new Error(JSON.stringify(values));
+    const runCommand = vi.fn<ProviderCommandRunner>();
+    const createDirectory = vi.fn(createTemporaryDirectory);
+    const adapter = new CodexProviderAdapter({ runCommand, createTemporaryDirectory: createDirectory });
+
+    const error = await adapter.analyze(input({
+      instruction: `压紧 ${values.posixPath} ${values.privateValue}`
+    })).catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("模型分析上下文无法安全清洗");
+    expectErrorSurfaceNotToContain(error as Error, [values.posixPath, values.privateValue]);
+    expect(createDirectory).not.toHaveBeenCalled();
+    expect(runCommand).not.toHaveBeenCalled();
+  });
+
+  it("redacts runner message, stack, and business fields", async () => {
+    const values = sensitiveValues();
+    const runCommand = vi.fn<ProviderCommandRunner>(async () => {
+      throw sensitiveDependencyError(values.runnerPath, values.privateValue);
     });
     const adapter = new CodexProviderAdapter({ runCommand, createTemporaryDirectory });
 
-    const error = await adapter.analyze(input({
-      instruction: `压紧 ${values.posixPath} ${values.assignment}`,
-      skillRules: `保留事实 ${values.windowsPath} ${values.authorization}`,
-      transcript: transcript(`第一句 ${values.linuxPath} ${values.commonCredential}`)
-    })).catch((reason: unknown) => reason);
+    const error = await adapter.analyze(input()).catch((reason: unknown) => reason);
 
-    expect(JSON.parse(capturedPrompt)).toMatchObject({
-      input: {
-        instruction: "压紧 [redacted] [redacted]",
-        skillRules: "保留事实 [redacted] [redacted]",
-        transcript: [
-          expect.objectContaining({ text: "第一句 [redacted] [redacted]" }),
-          expect.objectContaining({ text: "第二句" })
-        ]
-      }
-    });
-    for (const value of Object.values(values)) {
-      expect(capturedPrompt).not.toContain(value);
-      expect(JSON.stringify(error)).not.toContain(value);
-    }
+    expect(runCommand).toHaveBeenCalledOnce();
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("Codex Agent 分析失败");
+    expectErrorSurfaceNotToContain(error as Error, [values.runnerPath, values.privateValue]);
   });
 
   it("runs structured analysis in an isolated read-only ephemeral session", async () => {
@@ -202,8 +203,37 @@ function sensitiveValues() {
     assignment: ["se", "cret=", commonCredential].join(""),
     authorization: ["Authorization: Bearer ", privateValue].join(""),
     commonCredential,
+    runnerPath: "/tmp/reviewer runner/视频.txt",
     privateValue
   };
+}
+
+function sensitiveDependencyError(pathValue: string, credential: string): Error {
+  const error = new Error(`runner failed at ${pathValue} with ${credential}`) as Error & {
+    code: string;
+    details: { path: string; credential: string };
+  };
+  error.code = `RUNNER_${credential}`;
+  error.details = { path: pathValue, credential };
+  return error;
+}
+
+function expectErrorSurfaceNotToContain(error: Error, values: readonly string[]): void {
+  const propertyNames = Object.getOwnPropertyNames(error);
+  expect(propertyNames).toEqual(expect.arrayContaining(["message", "stack"]));
+  const surface = [error.message, error.stack ?? "", ...propertyNames.flatMap((name) => {
+    const value = (error as unknown as Record<string, unknown>)[name];
+    return [String(value), safeJson(value)];
+  })].join("\n");
+  for (const value of values) expect(surface).not.toContain(value);
+}
+
+function safeJson(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 function segment(id: string, startMs: number, endMs: number, text: string, position: number) {

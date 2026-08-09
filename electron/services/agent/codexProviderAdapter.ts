@@ -35,6 +35,7 @@ export class CodexProviderAdapter implements AgentProviderAdapter {
   async analyze(input: AgentProviderInput) {
     assertAgentNotAborted(input.signal);
     assertProviderType(input.provider, this.providerType);
+    const prompt = buildModelAnalysisPrompt(input);
     const cwd = await this.createTemporaryDirectory();
     const schemaPath = path.join(cwd, OUTPUT_SCHEMA_FILE);
     await fs.writeFile(schemaPath, JSON.stringify(MODEL_DETECTION_SCHEMA), {
@@ -59,7 +60,7 @@ export class CodexProviderAdapter implements AgentProviderAdapter {
           "-"
         ],
         cwd,
-        stdin: buildModelAnalysisPrompt(input),
+        stdin: prompt,
         timeoutMs: ANALYSIS_TIMEOUT_MS,
         signal: input.signal
       });

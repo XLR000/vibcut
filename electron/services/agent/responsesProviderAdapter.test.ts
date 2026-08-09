@@ -7,14 +7,10 @@ import { ResponsesProviderAdapter } from "./responsesProviderAdapter";
 import type { AgentProviderInput } from "./providerAdapters";
 
 describe("ResponsesProviderAdapter", () => {
-  it("sanitizes every outbound text field and redacts client failures", async () => {
+  it("fails closed before fetch when outbound context contains a path marker", async () => {
     const values = sensitiveValues();
-    let capturedPrompt = "";
     const responsesClient: Pick<ResponsesClient, "create"> = {
-      create: vi.fn(async (request) => {
-        capturedPrompt = request.input;
-        throw new Error(JSON.stringify(values));
-      })
+      create: vi.fn()
     };
     const adapter = new ResponsesProviderAdapter({
       responsesClient,
@@ -22,25 +18,33 @@ describe("ResponsesProviderAdapter", () => {
     });
 
     const error = await adapter.analyze(input({
-      instruction: `保留重点 ${values.posixPath} ${values.assignment}`,
-      skillRules: `规则 ${values.windowsPath} ${values.authorization}`,
-      transcript: transcript(`字幕 ${values.fileUrl} ${values.commonCredential}`)
+      transcript: transcript(`字幕 ${values.fileUrl} ${values.vaultCredential}`)
     })).catch((reason: unknown) => reason);
 
-    expect(JSON.parse(capturedPrompt)).toMatchObject({
-      input: {
-        instruction: "保留重点 [redacted] [redacted]",
-        skillRules: "规则 [redacted] [redacted]",
-        transcript: [
-          expect.objectContaining({ text: "字幕 [redacted] [redacted]" }),
-          expect.objectContaining({ text: "第二句重复" })
-        ]
-      }
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("模型分析上下文无法安全清洗");
+    expectErrorSurfaceNotToContain(error as Error, [values.fileUrl, values.vaultCredential]);
+    expect(responsesClient.create).not.toHaveBeenCalled();
+  });
+
+  it("redacts client message, stack, and business fields", async () => {
+    const values = sensitiveValues();
+    const responsesClient: Pick<ResponsesClient, "create"> = {
+      create: vi.fn(async () => {
+        throw sensitiveDependencyError(values.clientPath, values.vaultCredential);
+      })
+    };
+    const adapter = new ResponsesProviderAdapter({
+      responsesClient,
+      resolveCredential: async () => values.vaultCredential
     });
-    for (const value of Object.values(values)) {
-      expect(capturedPrompt).not.toContain(value);
-      expect(JSON.stringify(error)).not.toContain(value);
-    }
+
+    const error = await adapter.analyze(input()).catch((reason: unknown) => reason);
+
+    expect(responsesClient.create).toHaveBeenCalledOnce();
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("Responses Agent 分析失败");
+    expectErrorSurfaceNotToContain(error as Error, [values.clientPath, values.vaultCredential]);
   });
 
   it("resolves the credential immediately before a strict Responses request", async () => {
@@ -124,7 +128,7 @@ describe("ResponsesProviderAdapter", () => {
 
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("Responses Agent 分析失败");
-    expect(JSON.stringify(error)).not.toContain(credential);
+    expectErrorSurfaceNotToContain(error as Error, [credential]);
     expect(localDetections).toEqual(snapshot);
   });
 
@@ -234,6 +238,35 @@ function sensitiveValues() {
     assignment: ["pass", "word=", commonCredential].join(""),
     authorization: ["Authorization: Bearer ", vaultCredential].join(""),
     commonCredential,
+    clientPath: "/Volumes/reviewer client/视频.txt",
     vaultCredential
   };
+}
+
+function sensitiveDependencyError(pathValue: string, credential: string): Error {
+  const error = new Error(`client failed at ${pathValue} with ${credential}`) as Error & {
+    code: string;
+    details: { path: string; credential: string };
+  };
+  error.code = `CLIENT_${credential}`;
+  error.details = { path: pathValue, credential };
+  return error;
+}
+
+function expectErrorSurfaceNotToContain(error: Error, values: readonly string[]): void {
+  const propertyNames = Object.getOwnPropertyNames(error);
+  expect(propertyNames).toEqual(expect.arrayContaining(["message", "stack"]));
+  const surface = [error.message, error.stack ?? "", ...propertyNames.flatMap((name) => {
+    const value = (error as unknown as Record<string, unknown>)[name];
+    return [String(value), safeJson(value)];
+  })].join("\n");
+  for (const value of values) expect(surface).not.toContain(value);
+}
+
+function safeJson(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? "";
+  } catch {
+    return "";
+  }
 }

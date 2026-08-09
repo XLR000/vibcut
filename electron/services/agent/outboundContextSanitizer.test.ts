@@ -2,31 +2,69 @@ import { describe, expect, it } from "vitest";
 import { sanitizeOutboundContext } from "./outboundContextSanitizer";
 
 describe("sanitizeOutboundContext", () => {
-  it("rebuilds only allowed fields after removing paths and credentials from every text field", () => {
+  it("rebuilds only allowed fields after fully removing credentials from every text field", () => {
     const values = sensitiveValues();
     const sanitized = sanitizeOutboundContext({
-      instruction: `剪紧 ${values.posixPath} ${values.fileUrl} ${values.assignment}`,
-      skillRules: `规则 ${values.windowsPath} ${values.uncPath} ${values.authorization}`,
+      instruction: `剪紧 ${values.vaultCredential}`,
+      skillRules: `规则 ${values.vaultCredential}`,
       transcript: [{
         startMs: 1_000,
         endMs: 2_000,
-        text: `字幕 ${values.linuxPath} ${values.bearer} ${values.commonCredential}`,
-        ignored: values.posixPath
-      }]
+        text: `字幕 ${values.vaultCredential}`,
+        ignored: values.vaultCredential
+      }],
+      localCandidates: []
     } as unknown as Parameters<typeof sanitizeOutboundContext>[0], [values.vaultCredential]);
 
     expect(sanitized).toEqual({
-      instruction: "剪紧 [redacted] [redacted] [redacted]",
-      skillRules: "规则 [redacted] [redacted] [redacted]",
+      instruction: "剪紧 [redacted]",
+      skillRules: "规则 [redacted]",
       transcript: [{
         startMs: 1_000,
         endMs: 2_000,
-        text: "字幕 [redacted] [redacted] [redacted]"
-      }]
+        text: "字幕 [redacted]"
+      }],
+      localCandidates: []
     });
-    for (const value of Object.values(values)) {
+    for (const value of credentialValues(values)) {
       expect(JSON.stringify(sanitized)).not.toContain(value);
     }
+  });
+
+  it.each([
+    ["Authorization", ["Authorization", ": Bearer unknown credential value"].join("")],
+    ["Bearer", ["Bear", "er unknown credential value"].join("")],
+    ["credential assignment", ["api", "_key=unknown credential value"].join("")],
+    ["common credential", ["sk", "unknownCredentialValue"].join("-")]
+  ])("fails closed on an unknown %s start marker", (_label, credentialMarker) => {
+    const error = captureError(() => sanitizeOutboundContext({
+      instruction: `剪紧 ${credentialMarker}`,
+      skillRules: "保留事实",
+      transcript: [],
+      localCandidates: []
+    }));
+
+    expect(error.message).toBe("模型分析上下文无法安全清洗");
+    expectErrorSurfaceNotToContain(error, [credentialMarker]);
+  });
+
+  it.each([
+    ["Unix user path", "/Users/reviewer/Secret Project/视频.mov"],
+    ["Linux home path", "/home/reviewer/Secret Project/视频.mov"],
+    ["Windows drive path", "C:\\Users\\reviewer\\Secret Project\\视频.mov"],
+    ["Windows UNC path", "\\\\review server\\Secret Project\\视频.mov"],
+    ["file URL", "file:///Users/reviewer/Secret Project/视频.mov"]
+  ])("fails closed on an unquoted %s start marker", (_label, unsafePath) => {
+    const credential = sensitiveValues().vaultCredential;
+    const error = captureError(() => sanitizeOutboundContext({
+      instruction: `剪紧 ${unsafePath} ${credential}`,
+      skillRules: "保留事实",
+      transcript: [{ startMs: 1_000, endMs: 2_000, text: "第一句" }],
+      localCandidates: []
+    }, [credential]));
+
+    expect(error.message).toBe("模型分析上下文无法安全清洗");
+    expectErrorSurfaceNotToContain(error, [unsafePath, credential]);
   });
 
   it("fails closed on malformed text with a stable serialized error", () => {
@@ -36,7 +74,8 @@ describe("sanitizeOutboundContext", () => {
         sanitizeOutboundContext({
           instruction: `bad\ud800${privateValue}`,
           skillRules: "",
-          transcript: []
+          transcript: [],
+          localCandidates: []
         }, [privateValue]);
       } catch (reason) {
         return reason;
@@ -46,9 +85,36 @@ describe("sanitizeOutboundContext", () => {
 
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("模型分析上下文无法安全清洗");
-    expect(JSON.stringify(error)).not.toContain(privateValue);
+    expectErrorSurfaceNotToContain(error as Error, [privateValue]);
   });
 });
+
+function captureError(operation: () => unknown): Error {
+  try {
+    operation();
+  } catch (reason) {
+    if (reason instanceof Error) return reason;
+    throw new Error("Expected an Error instance");
+  }
+  throw new Error("Expected operation to fail");
+}
+
+function expectErrorSurfaceNotToContain(error: Error, values: readonly string[]): void {
+  const surface = Object.getOwnPropertyNames(error).map((name) => String(
+    (error as unknown as Record<string, unknown>)[name]
+  ));
+  expect(surface).toContain(error.message);
+  expect(surface).toContain(error.stack ?? "");
+  for (const value of values) {
+    expect(error.message).not.toContain(value);
+    expect(error.stack ?? "").not.toContain(value);
+    expect(surface.join("\n")).not.toContain(value);
+  }
+}
+
+function credentialValues(values: ReturnType<typeof sensitiveValues>): string[] {
+  return [values.vaultCredential];
+}
 
 function sensitiveValues() {
   const vaultCredential = ["vault", "credential", "review", "sentinel"].join("-");

@@ -17,35 +17,36 @@ afterEach(() => {
 });
 
 describe("ClaudeCodeProviderAdapter", () => {
-  it("sanitizes every outbound text field and redacts runner failures", async () => {
+  it("fails closed before starting Claude when outbound context contains a path marker", async () => {
     const values = sensitiveValues();
-    let capturedPrompt = "";
-    const runCommand = vi.fn<ProviderCommandRunner>(async (command) => {
-      capturedPrompt = command.stdin ?? "";
-      throw new Error(JSON.stringify(values));
+    const runCommand = vi.fn<ProviderCommandRunner>();
+    const createDirectory = vi.fn(createTemporaryDirectory);
+    const adapter = new ClaudeCodeProviderAdapter({ runCommand, createTemporaryDirectory: createDirectory });
+
+    const error = await adapter.analyze(input({
+      skillRules: `规则 ${values.uncPath} ${values.privateValue}`
+    })).catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("模型分析上下文无法安全清洗");
+    expectErrorSurfaceNotToContain(error as Error, [values.uncPath, values.privateValue]);
+    expect(createDirectory).not.toHaveBeenCalled();
+    expect(runCommand).not.toHaveBeenCalled();
+  });
+
+  it("redacts runner message, stack, and business fields", async () => {
+    const values = sensitiveValues();
+    const runCommand = vi.fn<ProviderCommandRunner>(async () => {
+      throw sensitiveDependencyError(values.runnerPath, values.privateValue);
     });
     const adapter = new ClaudeCodeProviderAdapter({ runCommand, createTemporaryDirectory });
 
-    const error = await adapter.analyze(input({
-      instruction: `删冗余 ${values.fileUrl} ${values.assignment}`,
-      skillRules: `规则 ${values.uncPath} ${values.authorization}`,
-      transcript: transcript(`嗯 ${values.linuxPath} ${values.commonCredential}`)
-    })).catch((reason: unknown) => reason);
+    const error = await adapter.analyze(input()).catch((reason: unknown) => reason);
 
-    expect(JSON.parse(capturedPrompt)).toMatchObject({
-      input: {
-        instruction: "删冗余 [redacted] [redacted]",
-        skillRules: "规则 [redacted] [redacted]",
-        transcript: [
-          expect.objectContaining({ text: "嗯 [redacted] [redacted]" }),
-          expect.objectContaining({ text: "这是第二句" })
-        ]
-      }
-    });
-    for (const value of Object.values(values)) {
-      expect(capturedPrompt).not.toContain(value);
-      expect(JSON.stringify(error)).not.toContain(value);
-    }
+    expect(runCommand).toHaveBeenCalledOnce();
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("Claude Code Agent 分析失败");
+    expectErrorSurfaceNotToContain(error as Error, [values.runnerPath, values.privateValue]);
   });
 
   it("uses one-turn plan mode and parses the CLI result field", async () => {
@@ -186,8 +187,37 @@ function sensitiveValues() {
     assignment: ["to", "ken=", commonCredential].join(""),
     authorization: ["Authorization: Bearer ", privateValue].join(""),
     commonCredential,
+    runnerPath: "/var/reviewer runner/视频.txt",
     privateValue
   };
+}
+
+function sensitiveDependencyError(pathValue: string, credential: string): Error {
+  const error = new Error(`runner failed at ${pathValue} with ${credential}`) as Error & {
+    code: string;
+    details: { path: string; credential: string };
+  };
+  error.code = `RUNNER_${credential}`;
+  error.details = { path: pathValue, credential };
+  return error;
+}
+
+function expectErrorSurfaceNotToContain(error: Error, values: readonly string[]): void {
+  const propertyNames = Object.getOwnPropertyNames(error);
+  expect(propertyNames).toEqual(expect.arrayContaining(["message", "stack"]));
+  const surface = [error.message, error.stack ?? "", ...propertyNames.flatMap((name) => {
+    const value = (error as unknown as Record<string, unknown>)[name];
+    return [String(value), safeJson(value)];
+  })].join("\n");
+  for (const value of values) expect(surface).not.toContain(value);
+}
+
+function safeJson(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 function segment(id: string, startMs: number, endMs: number, text: string, position: number) {

@@ -1,6 +1,7 @@
 import type { TalkingHeadDetection } from "../skills/builtinTalkingHeadSkill";
 import { ResponsesClient, type ResponsesRequest } from "../providers/responsesClient";
 import { mergeModelDetections, parseModelDetections } from "./modelDetectionParser";
+import { OutboundContextPrivacyError } from "./outboundContextSanitizer";
 import {
   assertAgentNotAborted,
   assertProviderType,
@@ -46,7 +47,8 @@ export class ResponsesProviderAdapter implements AgentProviderAdapter {
         reasoningLevel,
         credential
       ), input.signal);
-    } catch {
+    } catch (reason) {
+      if (reason instanceof OutboundContextPrivacyError) throw reason;
       assertAgentNotAborted(input.signal);
       throw new Error("Responses Agent 分析失败");
     }

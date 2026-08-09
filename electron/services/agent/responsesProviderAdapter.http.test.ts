@@ -16,16 +16,15 @@ interface CapturedRequest {
 describe("ResponsesProviderAdapter HTTP contract", () => {
   it("sends a sanitized Responses request and merges parsed detections", async () => {
     const credential = testCredential("success");
-    const sensitive = sensitiveText(credential);
     await withHttpServer(successResponse(), async ({ baseUrl, requests }) => {
       const adapter = new ResponsesProviderAdapter({
         resolveCredential: async () => credential
       });
 
       const detections = await adapter.analyze(input(baseUrl, {
-        instruction: `剪紧 ${sensitive.path} ${sensitive.assignment}`,
-        skillRules: `保留事实 ${sensitive.authorization}`,
-        transcript: transcript(`字幕 ${sensitive.fileUrl}`, "嗯")
+        instruction: `剪紧 ${credential}`,
+        skillRules: "保留事实",
+        transcript: transcript("字幕", "嗯")
       }));
 
       expect(requests).toHaveLength(1);
@@ -41,17 +40,37 @@ describe("ResponsesProviderAdapter HTTP contract", () => {
       });
       expect(prompt).toMatchObject({
         input: {
-          instruction: "剪紧 [redacted] [redacted]",
-          skillRules: "保留事实 [redacted]",
+          instruction: "剪紧 [redacted]",
+          skillRules: "保留事实",
           transcript: [
-            { startMs: 900, endMs: 1_600, text: "字幕 [redacted]" },
+            { startMs: 900, endMs: 1_600, text: "字幕" },
             { startMs: 1_600, endMs: 2_400, text: "嗯" }
-          ]
+          ],
+          localCandidates: [{
+            startMs: 2_400,
+            endMs: 2_600,
+            action: "remove_pause",
+            risk: "low"
+          }]
         }
       });
-      expect(request.body).not.toContain(credential);
-      expect(request.body).not.toContain(sensitive.path);
-      expect(request.body).not.toContain(sensitive.fileUrl);
+      const promptInput = prompt.input as Record<string, unknown>;
+      expect(promptInput.localCandidates).toEqual([{
+        startMs: 2_400,
+        endMs: 2_600,
+        action: "remove_pause",
+        risk: "low"
+      }]);
+      for (const privateValue of [
+        credential,
+        "本地规则",
+        "source",
+        "transcript-http",
+        "project-http",
+        "media-http"
+      ]) {
+        expect(request.body).not.toContain(privateValue);
+      }
       expect(detections).toEqual([
         expect.objectContaining({
           action: "remove_filler",
@@ -83,8 +102,7 @@ describe("ResponsesProviderAdapter HTTP contract", () => {
 
       expect(error).toBeInstanceOf(Error);
       expect((error as Error).message).toBe(message);
-      expect(JSON.stringify(error)).not.toContain(credential);
-      expect(JSON.stringify(error)).not.toContain(body);
+      expectErrorSurfaceNotToContain(error as Error, [credential, body]);
       expect(requestInput.localDetections).toEqual(localSnapshot);
     });
   });
@@ -224,16 +242,24 @@ function localDetection(): TalkingHeadDetection {
   };
 }
 
-function sensitiveText(credential: string) {
-  const commonCredential = ["sk", "http", "review", "sentinel"].join("-");
-  return {
-    path: "/Users/reviewer/http/private.mov",
-    fileUrl: "file:///home/reviewer/http.txt",
-    assignment: ["api", "-key=", commonCredential].join(""),
-    authorization: ["Authorization: Bearer ", credential].join("")
-  };
-}
-
 function testCredential(prefix: string): string {
   return [prefix, "http", "credential", "sentinel"].join("-");
+}
+
+function expectErrorSurfaceNotToContain(error: Error, values: readonly string[]): void {
+  const propertyNames = Object.getOwnPropertyNames(error);
+  expect(propertyNames).toEqual(expect.arrayContaining(["message", "stack"]));
+  const surface = [error.message, error.stack ?? "", ...propertyNames.flatMap((name) => {
+    const value = (error as unknown as Record<string, unknown>)[name];
+    return [String(value), safeJson(value)];
+  })].join("\n");
+  for (const value of values) expect(surface).not.toContain(value);
+}
+
+function safeJson(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? "";
+  } catch {
+    return "";
+  }
 }
