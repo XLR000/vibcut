@@ -13,3 +13,4 @@ test-results/
 .vibcut-dev-data/
 out/
 release/
+.worktrees/
