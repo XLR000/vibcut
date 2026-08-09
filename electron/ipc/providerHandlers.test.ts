@@ -3,13 +3,13 @@ import { IPC_CHANNELS } from "../../src/shared/ipc/channels";
 import { registerProviderHandlers } from "./providerHandlers";
 
 const mocks = vi.hoisted(() => ({
-  handlers: new Map<string, (event: unknown, input?: unknown) => unknown>(),
+  handlers: new Map<string, (event: unknown, ...inputs: unknown[]) => unknown>(),
   assertTrustedSender: vi.fn()
 }));
 
 vi.mock("electron", () => ({
   ipcMain: {
-    handle: vi.fn((channel: string, handler: (event: unknown, input?: unknown) => unknown) => {
+    handle: vi.fn((channel: string, handler: (event: unknown, ...inputs: unknown[]) => unknown) => {
       mocks.handlers.set(channel, handler);
     })
   }
@@ -103,6 +103,24 @@ describe("registerProviderHandlers", () => {
     expect(service.configure).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "https://private-user@api.example.com/v1",
+    "https://api.example.com/v1?credential=private-query-value",
+    "https://api.example.com/v1#private-fragment-value",
+    "http://api.example.com/v1",
+    "file:///private/provider-endpoint"
+  ])("rejects unsafe endpoint %s before calling the service", (endpoint) => {
+    expect(() => mocks.handlers.get(IPC_CHANNELS.PROVIDER_CONFIGURE)?.({}, {
+      providerType: "ThirdPartyAPI",
+      preset: "custom-responses",
+      modelId: "gpt-compatible",
+      endpoint,
+      [credentialInputKey()]: privateCredential()
+    })).toThrow();
+
+    expect(service.configure).not.toHaveBeenCalled();
+  });
+
   it("validates provider IDs before testing or clearing credentials", async () => {
     expect(() => mocks.handlers.get(IPC_CHANNELS.PROVIDER_TEST)?.({}, "")).toThrow();
     expect(() => mocks.handlers.get(IPC_CHANNELS.PROVIDER_CLEAR_CREDENTIAL)?.({}, "x".repeat(129))).toThrow();
@@ -115,6 +133,21 @@ describe("registerProviderHandlers", () => {
     await expect(mocks.handlers.get(IPC_CHANNELS.PROVIDER_REFRESH)?.({})).resolves.toEqual([summary]);
 
     expect(service.refreshStatuses).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [IPC_CHANNELS.PROVIDER_LIST, ["unexpected"]],
+    [IPC_CHANNELS.PROVIDER_REFRESH, ["unexpected"]],
+    [IPC_CHANNELS.PROVIDER_CONFIGURE, [{ providerType: "Codex" }, "unexpected"]],
+    [IPC_CHANNELS.PROVIDER_TEST, ["provider-1", "unexpected"]],
+    [IPC_CHANNELS.PROVIDER_CLEAR_CREDENTIAL, ["provider-1", "unexpected"]]
+  ])("rejects extra arguments on %s", (channel, inputs) => {
+    expect(() => mocks.handlers.get(channel)?.({}, ...inputs)).toThrow();
+    expect(service.listProviders).not.toHaveBeenCalled();
+    expect(service.configure).not.toHaveBeenCalled();
+    expect(service.testConnection).not.toHaveBeenCalled();
+    expect(service.clearCredential).not.toHaveBeenCalled();
+    expect(service.refreshStatuses).not.toHaveBeenCalled();
   });
 });
 

@@ -10,7 +10,7 @@ interface ProviderState {
   status: "idle" | "loading" | "saving" | "ready" | "error";
   errorMessage: string | null;
   loadProviders: () => Promise<void>;
-  saveDefaultProvider: (input: ConfigureProviderInput) => Promise<void>;
+  configureProvider: (input: ConfigureProviderInput) => Promise<void>;
 }
 
 export const useProviderStore = create<ProviderState>((set) => ({
@@ -34,7 +34,7 @@ export const useProviderStore = create<ProviderState>((set) => ({
     }
   },
 
-  async saveDefaultProvider(input: ConfigureProviderInput) {
+  async configureProvider(input: ConfigureProviderInput) {
     const api = window.vibcut?.providers;
     if (!api) {
       set({ status: "error", errorMessage: "Provider 服务未连接" });

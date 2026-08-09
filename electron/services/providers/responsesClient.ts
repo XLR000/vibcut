@@ -98,7 +98,7 @@ export class ResponsesClient {
   }
 }
 
-function normalizeResponsesUrl(baseUrl: string): string {
+export function normalizeResponsesBaseUrl(baseUrl: string): string {
   const value = requireText(baseUrl);
   let url: URL;
   try {
@@ -117,6 +117,12 @@ function normalizeResponsesUrl(baseUrl: string): string {
     throw new ResponsesClientError("invalid_request");
   }
 
+  url.pathname = url.pathname.replace(/\/+$/u, "") || "/";
+  return url.toString();
+}
+
+function normalizeResponsesUrl(baseUrl: string): string {
+  const url = new URL(normalizeResponsesBaseUrl(baseUrl));
   const pathname = url.pathname.replace(/\/+$/u, "");
   url.pathname = pathname.endsWith("/responses") ? pathname : `${pathname}/responses`;
   return url.toString();

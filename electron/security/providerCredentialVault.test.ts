@@ -28,8 +28,8 @@ describe("ProviderCredentialVault", () => {
 
     const credentialPath = path.join(appDataDir, "credentials", "provider-claude-code.bin");
     expect(vault.has("claude-code")).toBe(true);
-    expect(safeStorage.encryptString).toHaveBeenCalledOnce();
-    expect(safeStorage.encryptString).toHaveBeenCalledWith("vault-input");
+    expect(safeStorage.encryptStringAsync).toHaveBeenCalledOnce();
+    expect(safeStorage.encryptStringAsync).toHaveBeenCalledWith("vault-input");
     expect(fs.readFileSync(credentialPath)).toEqual(encryptedCredential);
     expect(fs.readFileSync(credentialPath).includes(Buffer.from("vault-input"))).toBe(false);
     expect(fs.statSync(credentialPath).mode & 0o777).toBe(0o600);
@@ -37,8 +37,33 @@ describe("ProviderCredentialVault", () => {
 
     const reader = new ProviderCredentialVault({ appDataDir, safeStorage });
     await expect(reader.read("claude-code")).resolves.toBe("vault-input");
-    expect(safeStorage.decryptString).toHaveBeenCalledOnce();
-    expect(safeStorage.decryptString).toHaveBeenCalledWith(encryptedCredential);
+    expect(safeStorage.decryptStringAsync).toHaveBeenCalledOnce();
+    expect(safeStorage.decryptStringAsync).toHaveBeenCalledWith(encryptedCredential);
+  });
+
+  it("uses Electron's asynchronous encryption port without invoking synchronous methods", async () => {
+    const encryptedCredential = Buffer.from([1, 2, 3]);
+    const safeStorage = {
+      isAsyncEncryptionAvailable: vi.fn(async (): Promise<boolean> => true),
+      encryptStringAsync: vi.fn(async (): Promise<Buffer> => encryptedCredential),
+      decryptStringAsync: vi.fn(async (): Promise<string> => "vault-input"),
+      encryptString: vi.fn(async () => {
+        throw new Error("synchronous encrypt wrapper used");
+      }),
+      decryptString: vi.fn(async () => {
+        throw new Error("synchronous decrypt wrapper used");
+      })
+    };
+    const vault = new ProviderCredentialVault({ appDataDir, safeStorage });
+
+    await vault.save("openai", "vault-input");
+    await expect(vault.read("openai")).resolves.toBe("vault-input");
+
+    expect(safeStorage.isAsyncEncryptionAvailable).toHaveBeenCalled();
+    expect(safeStorage.encryptStringAsync).toHaveBeenCalledWith("vault-input");
+    expect(safeStorage.decryptStringAsync).toHaveBeenCalledWith(encryptedCredential);
+    expect(safeStorage.encryptString).not.toHaveBeenCalled();
+    expect(safeStorage.decryptString).not.toHaveBeenCalled();
   });
 
   it("atomically replaces an existing encrypted credential", async () => {
@@ -142,12 +167,12 @@ function createSafeStorage(options: {
     isAsyncEncryptionAvailable: vi.fn(async (): Promise<boolean> => {
       return options.available ?? true;
     }),
-    encryptString: vi.fn(async (credential: string): Promise<Buffer> => {
+    encryptStringAsync: vi.fn(async (credential: string): Promise<Buffer> => {
       const ciphertext = encryptedCredentials.shift() ?? Buffer.from(`encrypted-${++sequence}`);
       credentials.set(ciphertext.toString("hex"), credential);
       return ciphertext;
     }),
-    decryptString: vi.fn(async (ciphertext: Buffer): Promise<string> => {
+    decryptStringAsync: vi.fn(async (ciphertext: Buffer): Promise<string> => {
       const credential = credentials.get(ciphertext.toString("hex"));
       if (!credential) throw new Error("cannot decrypt never-disclose");
       return credential;

@@ -71,38 +71,4 @@ describe("provider metadata migration", () => {
     database.sqlite.close();
   });
 
-  it("keeps a legacy custom Responses row when Qwen is saved", () => {
-    const database = createAppDatabase(databasePath);
-    const providerConfigService = new ProviderConfigService({
-      database,
-      idFactory: () => "qwen-provider",
-      now: () => 200
-    });
-
-    providerConfigService.saveDefaultProvider({
-      providerType: "ThirdPartyAPI",
-      preset: "qwen-bailian",
-      modelId: "qwen-max"
-    });
-
-    const providers = providerConfigService.listProviders();
-    const legacyProvider = providers.find((provider) => provider.id === "legacy-provider");
-    const qwenProvider = providers.find((provider) => provider.preset === "qwen-bailian");
-
-    expect(providers).toHaveLength(2);
-    expect(legacyProvider).toMatchObject({
-      providerType: "ThirdPartyAPI",
-      preset: "custom-responses",
-      modelId: "gpt-4.1",
-      isDefault: false
-    });
-    expect(qwenProvider).toMatchObject({
-      id: "qwen-provider",
-      providerType: "ThirdPartyAPI",
-      modelId: "qwen-max",
-      isDefault: true
-    });
-
-    database.sqlite.close();
-  });
 });

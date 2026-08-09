@@ -9,12 +9,11 @@ import {
   type ProviderConfigSummary,
   type ProviderAuthStatus,
   type ProviderPreset,
-  type ProviderType,
-  type SaveProviderConfigInput
+  type ProviderType
 } from "../../src/shared/providers/types";
 import type { ProviderCredentialVault } from "../security/providerCredentialVault";
 import { ProviderDetectionService, type CliProviderStatus } from "./providers/providerDetectionService";
-import { ResponsesClient } from "./providers/responsesClient";
+import { normalizeResponsesBaseUrl, ResponsesClient } from "./providers/responsesClient";
 
 const PROVIDER_LABELS: Record<ProviderType, string> = {
   Codex: "Codex",
@@ -79,7 +78,7 @@ export class ProviderConfigService {
       .all();
 
     if (savedProviders.length > 0) {
-      return savedProviders.map(toSummary);
+      return savedProviders.map((provider) => this.toSummary(provider));
     }
 
     return (Object.keys(PROVIDER_LABELS) as ProviderType[]).map((providerType) => ({
@@ -111,6 +110,9 @@ export class ProviderConfigService {
 
     const existing = this.findProvider(input.providerType, preset);
     const providerId = existing?.id ?? this.idFactory();
+    const endpoint = input.providerType === "ThirdPartyAPI"
+      ? this.normalizeEndpoint(input.endpoint ?? existing?.baseUrl)
+      : undefined;
     const credential = input.providerType === "ThirdPartyAPI" ? input.apiKey : undefined;
     const credentialBeforeSave = credential === undefined || !this.credentialVault
       ? null
@@ -122,7 +124,7 @@ export class ProviderConfigService {
       savedCredential = true;
     }
 
-    const credentialConfigured = this.credentialVault?.has(providerId) ?? false;
+    const credentialConfigured = this.hasCredential(providerId);
     const candidate = this.toCandidateSummary({
       existing,
       providerId,
@@ -130,7 +132,7 @@ export class ProviderConfigService {
       preset,
       modelId: input.modelId,
       reasoningLevel: input.reasoningLevel,
-      endpoint: input.providerType === "ThirdPartyAPI" ? input.endpoint : undefined,
+      endpoint,
       credentialConfigured
     });
     const connection = await this.getConnectionStatus(candidate);
@@ -195,69 +197,6 @@ export class ProviderConfigService {
     return refreshed;
   }
 
-  saveDefaultProvider(input: SaveProviderConfigInput): ProviderConfigSummary {
-    const timestamp = this.now();
-    const preset = input.preset ?? DEFAULT_PROVIDER_PRESET[input.providerType];
-    if (!isProviderPresetForType(input.providerType, preset)) {
-      throw new Error(`Preset "${preset}" is not valid for provider type "${input.providerType}"`);
-    }
-
-    const existingProviderCondition = and(
-      eq(providerConfigs.providerType, input.providerType),
-      eq(providerConfigs.providerPreset, preset)
-    );
-    const legacyProviderCondition = and(
-      eq(providerConfigs.providerType, input.providerType),
-      isNull(providerConfigs.providerPreset)
-    );
-    const existing = this.database.db
-      .select()
-      .from(providerConfigs)
-      .where(
-        preset === DEFAULT_PROVIDER_PRESET[input.providerType]
-          ? or(existingProviderCondition, legacyProviderCondition)
-          : existingProviderCondition
-      )
-      .get();
-
-    this.database.db.update(providerConfigs).set({ isDefault: 0 }).run();
-
-    if (existing) {
-      this.database.db
-        .update(providerConfigs)
-        .set({
-          authStatus: existing.authStatus,
-          modelId: input.modelId ?? existing.modelId,
-          reasoningLevel: input.reasoningLevel ?? existing.reasoningLevel,
-          providerPreset: preset,
-          isDefault: 1,
-          updatedAt: timestamp
-        })
-        .where(eq(providerConfigs.id, existing.id))
-        .run();
-      return this.getProvider(existing.id);
-    }
-
-    const row = {
-      id: this.idFactory(),
-      providerType: input.providerType,
-      displayName: PROVIDER_LABELS[input.providerType],
-      authStatus: "not_configured" as const,
-      modelId: input.modelId ?? null,
-      reasoningLevel: input.reasoningLevel ?? null,
-      providerPreset: preset,
-      baseUrl: null,
-      lastError: null,
-      credentialConfigured: 0,
-      isDefault: 1,
-      createdAt: timestamp,
-      updatedAt: timestamp
-    };
-
-    this.database.db.insert(providerConfigs).values(row).run();
-    return toSummary(row);
-  }
-
   private async getConnectionStatus(provider: ProviderConfigSummary): Promise<{
     status: ProviderAuthStatus;
     lastError: string | null;
@@ -283,7 +222,7 @@ export class ProviderConfigService {
       return {
         status: "error",
         lastError: "Provider connection failed",
-        credentialConfigured: this.credentialVault.has(provider.id)
+        credentialConfigured: this.hasCredential(provider.id)
       };
     }
   }
@@ -399,6 +338,47 @@ export class ProviderConfigService {
       .get();
   }
 
+  private normalizeEndpoint(endpoint: string | null | undefined): string | undefined {
+    if (endpoint === undefined || endpoint === null) return undefined;
+    return normalizeResponsesBaseUrl(endpoint);
+  }
+
+  private hasCredential(providerId: string): boolean {
+    try {
+      return this.credentialVault?.has(providerId) ?? false;
+    } catch {
+      return false;
+    }
+  }
+
+  private toSummary(row: ProviderConfigRow): ProviderConfigSummary {
+    const credentialConfigured = this.hasCredential(row.id);
+    let baseUrl = row.baseUrl;
+    let endpointInvalid = false;
+    if (baseUrl !== null) {
+      try {
+        baseUrl = normalizeResponsesBaseUrl(baseUrl);
+      } catch {
+        baseUrl = null;
+        endpointInvalid = true;
+      }
+    }
+    if (row.credentialConfigured !== Number(credentialConfigured) || endpointInvalid || baseUrl !== row.baseUrl) {
+      this.database.db.update(providerConfigs).set({
+        credentialConfigured: credentialConfigured ? 1 : 0,
+        ...(endpointInvalid ? { baseUrl: null, lastError: "Provider endpoint invalid" } : {}),
+        ...(baseUrl !== row.baseUrl && !endpointInvalid ? { baseUrl } : {}),
+        updatedAt: this.now()
+      }).where(eq(providerConfigs.id, row.id)).run();
+    }
+    return toSummary({
+      ...row,
+      baseUrl,
+      credentialConfigured: credentialConfigured ? 1 : 0,
+      ...(endpointInvalid ? { lastError: "Provider endpoint invalid" as const } : {})
+    });
+  }
+
   private getProvider(providerId: string): ProviderConfigSummary {
     const row = this.database.db
       .select()
@@ -410,7 +390,7 @@ export class ProviderConfigService {
       throw new Error(`Provider not found: ${providerId}`);
     }
 
-    return toSummary(row);
+    return this.toSummary(row);
   }
 }
 

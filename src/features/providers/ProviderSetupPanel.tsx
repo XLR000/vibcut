@@ -6,7 +6,7 @@ import type { ProviderType } from "../../shared/providers/types";
 const providerTypes: ProviderType[] = ["Codex", "ClaudeCode", "ThirdPartyAPI"];
 
 export function ProviderSetupPanel() {
-  const { errorMessage, loadProviders, providers, saveDefaultProvider, status } =
+  const { errorMessage, loadProviders, providers, configureProvider, status } =
     useProviderStore();
 
   useEffect(() => {
@@ -35,7 +35,7 @@ export function ProviderSetupPanel() {
               className={isDefault ? "provider-option is-default" : "provider-option"}
               disabled={status === "loading" || status === "saving"}
               key={providerType}
-              onClick={() => void saveDefaultProvider({ providerType })}
+              onClick={() => void configureProvider({ providerType })}
               type="button"
             >
               {isDefault ? <Check aria-hidden="true" size={16} /> : <KeyRound size={16} />}

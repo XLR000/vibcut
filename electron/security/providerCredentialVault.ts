@@ -7,8 +7,8 @@ const PROVIDER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 export interface SafeStoragePort {
   isAsyncEncryptionAvailable(): Promise<boolean>;
-  encryptString(plaintext: string): Promise<Buffer>;
-  decryptString(ciphertext: Buffer): Promise<string>;
+  encryptStringAsync(plaintext: string): Promise<Buffer>;
+  decryptStringAsync(ciphertext: Buffer): Promise<string>;
 }
 
 export interface ProviderCredentialFileOperations {
@@ -44,7 +44,7 @@ export class ProviderCredentialVault {
 
     let encryptedSecret: Buffer;
     try {
-      encryptedSecret = await this.safeStorage.encryptString(secret);
+      encryptedSecret = await this.safeStorage.encryptStringAsync(secret);
     } catch {
       throw new Error("Unable to encrypt provider credential");
     }
@@ -80,7 +80,7 @@ export class ProviderCredentialVault {
     }
 
     try {
-      return await this.safeStorage.decryptString(encryptedSecret);
+      return await this.safeStorage.decryptStringAsync(encryptedSecret);
     } catch {
       throw new Error("Unable to decrypt provider credential");
     }

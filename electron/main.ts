@@ -119,9 +119,9 @@ app.whenReady().then(async () => {
   const providerCredentialVault = new ProviderCredentialVault({
     appDataDir,
     safeStorage: {
-      isAsyncEncryptionAvailable: async () => safeStorage.isEncryptionAvailable(),
-      encryptString: async (plaintext) => safeStorage.encryptString(plaintext),
-      decryptString: async (ciphertext) => safeStorage.decryptString(ciphertext)
+      isAsyncEncryptionAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
+      encryptStringAsync: (plaintext) => safeStorage.encryptStringAsync(plaintext),
+      decryptStringAsync: async (ciphertext) => (await safeStorage.decryptStringAsync(ciphertext)).result
     }
   });
   const providerConfigService = new ProviderConfigService({
