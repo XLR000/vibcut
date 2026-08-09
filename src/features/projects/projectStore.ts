@@ -12,6 +12,7 @@ interface ProjectState {
   openProject: (projectId: string) => Promise<void>;
   removeRecentProject: (projectId: string) => Promise<void>;
   deleteProject: (projectId: string, deleteFiles: boolean) => Promise<void>;
+  setCloudAiEnabled: (enabled: boolean) => Promise<void>;
   setTargetAspectRatio: (targetAspectRatio: ProjectSummary["settings"]["targetAspectRatio"]) => void;
 }
 
@@ -106,6 +107,34 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       }));
     } catch (error) {
       set({ status: "error", errorMessage: getErrorMessage(error) });
+    }
+  },
+
+  async setCloudAiEnabled(enabled: boolean) {
+    const api = getProjectApi();
+    const project = get().currentProject;
+    if (!api) {
+      set({ status: "error", errorMessage: "项目服务未连接" });
+      return;
+    }
+    if (!project) {
+      set({ status: "error", errorMessage: "请先打开项目" });
+      return;
+    }
+
+    set({ status: "loading", errorMessage: null });
+    try {
+      const currentProject = await api.updateSettings({
+        projectId: project.id,
+        settings: { cloudAiEnabled: enabled }
+      });
+      if (get().currentProject?.id === project.id) {
+        set({ currentProject, status: "ready", errorMessage: null });
+      }
+    } catch (error) {
+      if (get().currentProject?.id === project.id) {
+        set({ status: "error", errorMessage: getErrorMessage(error) });
+      }
     }
   },
 

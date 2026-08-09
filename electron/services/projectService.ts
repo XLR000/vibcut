@@ -14,6 +14,11 @@ import type {
 
 const DEFAULT_SETTINGS: ProjectSettings = {
   targetAspectRatio: "16:9",
+  cloudAiEnabled: false
+};
+
+const LEGACY_SETTINGS_DEFAULTS: ProjectSettings = {
+  targetAspectRatio: "16:9",
   cloudAiEnabled: true
 };
 
@@ -219,5 +224,5 @@ function sanitizeProjectName(name: string): string {
 
 function parseSettings(settingsJson: string): ProjectSettings {
   const parsed = JSON.parse(settingsJson) as Partial<ProjectSettings>;
-  return { ...DEFAULT_SETTINGS, ...parsed };
+  return { ...LEGACY_SETTINGS_DEFAULTS, ...parsed };
 }

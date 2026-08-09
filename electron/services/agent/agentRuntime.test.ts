@@ -41,6 +41,7 @@ describe("AgentRuntime", () => {
     await expect(runtime.analyze({
       transcript,
       instruction: "节奏紧一点",
+      cloudAiEnabled: false,
       provider: null
     })).resolves.toEqual(expect.objectContaining({
       providerType: null,
@@ -59,6 +60,7 @@ describe("AgentRuntime", () => {
     await expect(runtime.analyze({
       transcript,
       instruction: "去停顿",
+      cloudAiEnabled: true,
       provider: provider("Codex")
     })).rejects.toThrow("Codex Agent 分析失败");
   });
@@ -70,6 +72,7 @@ describe("AgentRuntime", () => {
     await expect(runtime.analyze({
       transcript,
       instruction: "少删例子",
+      cloudAiEnabled: true,
       provider: provider("ClaudeCode")
     })).resolves.toEqual({ detections: [], providerType: "ClaudeCode" });
     expect(analyze).toHaveBeenCalledWith(expect.objectContaining({
@@ -91,8 +94,25 @@ describe("AgentRuntime", () => {
     await expect(runtime.analyze({
       transcript,
       instruction: "分析",
+      cloudAiEnabled: true,
       provider: mismatched
     })).rejects.toThrow("Provider configuration is unavailable");
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it("returns local detections without calling a connected adapter when cloud AI is disabled", async () => {
+    const analyze = vi.fn().mockResolvedValue([]);
+    const runtime = new AgentRuntime([{ providerType: "Codex", analyze }]);
+
+    await expect(runtime.analyze({
+      transcript,
+      instruction: "去停顿",
+      cloudAiEnabled: false,
+      provider: provider("Codex")
+    })).resolves.toEqual(expect.objectContaining({
+      providerType: null,
+      detections: [expect.objectContaining({ kind: "pause", selected: true })]
+    }));
     expect(analyze).not.toHaveBeenCalled();
   });
 });

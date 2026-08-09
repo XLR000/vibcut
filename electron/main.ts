@@ -151,6 +151,7 @@ app.whenReady().then(async () => {
   const skillPermissionService = new SkillPermissionService(database);
   const agentRunService = new AgentRunService({
     database,
+    projectService,
     transcriptService,
     suggestionService,
     providerConfigService,

@@ -20,6 +20,7 @@ export class AgentRuntime {
   async analyze(input: {
     transcript: TranscriptSummary;
     instruction: string;
+    cloudAiEnabled: boolean;
     skillRules?: string;
     provider: ProviderConfigSummary | null;
     signal?: AbortSignal;
@@ -29,6 +30,9 @@ export class AgentRuntime {
       segments: input.transcript.segments,
       instruction: input.instruction
     });
+    if (!input.cloudAiEnabled) {
+      return { detections: localDetections, providerType: null };
+    }
     if (!input.provider || input.provider.authStatus !== "connected") {
       return { detections: localDetections, providerType: null };
     }
