@@ -146,6 +146,26 @@ describe("ResponsesClient", () => {
     expect((error as Error).message).not.toContain(privateValue);
   });
 
+  it("classifies HTTP 429 separately without exposing upstream details", async () => {
+    const upstreamHeaderValue = "private-upstream-header-value";
+    const upstreamBody = `rate limited ${privateValue}`;
+    const fetch = successFetch(new Response(upstreamBody, {
+      status: 429,
+      headers: { "x-provider-context": upstreamHeaderValue }
+    }));
+    const client = new ResponsesClient({ fetch });
+
+    const error = await client.create(validRequest()).catch((reason: unknown) => reason);
+
+    expect(error).toMatchObject({ kind: "rate_limit", status: 429 });
+    expect(JSON.stringify(error)).not.toContain(privateValue);
+    expect(JSON.stringify(error)).not.toContain(upstreamBody);
+    expect(JSON.stringify(error)).not.toContain(upstreamHeaderValue);
+    expect((error as Error).message).not.toContain(privateValue);
+    expect((error as Error).message).not.toContain(upstreamBody);
+    expect((error as Error).message).not.toContain(upstreamHeaderValue);
+  });
+
   it("classifies a body exceeding the response limit without parsing it", async () => {
     const fetch = successFetch(new Response("x".repeat(1_025), {
       headers: { "content-length": "1025" }

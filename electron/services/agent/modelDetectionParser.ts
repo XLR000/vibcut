@@ -9,7 +9,7 @@ import type { TalkingHeadDetection } from "../skills/builtinTalkingHeadSkill";
 
 const modelResponseSchema = z.object({
   detections: z.array(z.unknown())
-});
+}).strict();
 
 const modelDetectionSchema = z.object({
   startMs: z.number().int().nonnegative(),
@@ -17,7 +17,7 @@ const modelDetectionSchema = z.object({
   action: z.enum(["remove_pause", "remove_repetition", "remove_filler", "remove_phrase"]),
   reason: z.string().trim().min(1),
   riskLevel: z.enum(["low", "medium", "high"])
-});
+}).strict();
 
 const ACTION_KIND: Record<SuggestionAction, AnalysisKind> = {
   remove_pause: "pause",

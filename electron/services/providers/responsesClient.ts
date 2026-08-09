@@ -13,6 +13,7 @@ export type ResponsesClientErrorKind =
   | "timeout"
   | "aborted"
   | "http"
+  | "rate_limit"
   | "network"
   | "response_too_large"
   | "invalid_response";
@@ -80,7 +81,9 @@ export class ResponsesClient {
         }),
         signal: controller.signal
       });
-      if (!response.ok) throw new ResponsesClientError("http", response.status);
+      if (!response.ok) {
+        throw new ResponsesClientError(response.status === 429 ? "rate_limit" : "http", response.status);
+      }
 
       return extractOutputText(await readBoundedResponseBody(response, this.maxResponseBytes));
     } catch (error) {
@@ -212,6 +215,7 @@ function getErrorMessage(kind: ResponsesClientErrorKind, status?: number): strin
     case "timeout": return "Responses 请求超时";
     case "aborted": return "Responses 请求已取消";
     case "http": return `Responses 服务返回 HTTP ${status ?? "错误"}`;
+    case "rate_limit": return "Responses 请求频率受限";
     case "network": return "Responses 网络请求失败";
     case "response_too_large": return "Responses 响应超过大小限制";
     case "invalid_response": return "Responses 响应格式无效";

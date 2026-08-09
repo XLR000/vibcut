@@ -37,6 +37,28 @@ describe("parseModelDetections", () => {
     expect(result[0]).toMatchObject({ action: "remove_filler", riskLevel: "low", selected: true });
   });
 
+  it("rejects top-level fields outside the model response contract", () => {
+    expect(() => parseModelDetections(JSON.stringify({
+      detections: [],
+      unexpectedTopLevel: true
+    }), transcript())).toThrow("模型未返回有效剪辑建议");
+  });
+
+  it("drops a detection item containing an unexpected field", () => {
+    const result = parseModelDetections(JSON.stringify({
+      detections: [{
+        startMs: 1_200,
+        endMs: 2_400,
+        action: "remove_filler",
+        reason: "语气词",
+        riskLevel: "low",
+        unexpected: true
+      }]
+    }), transcript());
+
+    expect(result).toEqual([]);
+  });
+
   it("drops detections outside the full transcript bounds", () => {
     const result = parseModelDetections(JSON.stringify({
       detections: [
