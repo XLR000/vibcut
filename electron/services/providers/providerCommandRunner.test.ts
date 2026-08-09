@@ -66,18 +66,10 @@ describe("provider command runner", () => {
     }
   });
 
-  it("allows only the one-turn Claude plan analysis command shape", async () => {
+  it("allows only the fully isolated one-turn Claude analysis command shape", async () => {
     writeFixture("process.stdin.resume(); process.stdin.on('end', () => process.stdout.write('{}')); ", "claude");
     const run = createRunner();
-    const args = [
-      "-p",
-      "--output-format",
-      "json",
-      "--permission-mode",
-      "plan",
-      "--max-turns",
-      "1"
-    ] as const;
+    const args = claudeAnalysisArgs();
 
     await expect(run({
       command: "claude",
@@ -87,11 +79,24 @@ describe("provider command runner", () => {
       timeoutMs: 60_000
     })).resolves.toMatchObject({ stdout: "{}" });
 
+    const missingIsolationArgs = [
+      withoutOption(args, "--setting-sources", true),
+      withoutOption(args, "--strict-mcp-config"),
+      withoutOption(args, "--mcp-config", true),
+      withoutOption(args, "--tools", true),
+      withoutOption(args, "--no-session-persistence")
+    ];
     for (const unsafeArgs of [
+      ...missingIsolationArgs,
       [...args, "--dangerously-skip-permissions"],
       args.map((arg) => arg === "plan" ? "bypassPermissions" : arg),
       args.map((arg) => arg === "1" ? "2" : arg),
-      args.map((arg) => arg === "json" ? "stream-json" : arg)
+      args.map((arg) => arg === "json" ? "stream-json" : arg),
+      replaceOptionValue(args, "--setting-sources", "user"),
+      replaceOptionValue(args, "--mcp-config", JSON.stringify({
+        mcpServers: { injected: { command: "node", args: [] } }
+      })),
+      replaceOptionValue(args, "--tools", "Bash")
     ]) {
       expect(() => run({
         command: "claude",
@@ -101,6 +106,43 @@ describe("provider command runner", () => {
         timeoutMs: 60_000
       })).toThrow("Provider command is not allowed");
     }
+  });
+
+  it("forces Claude isolation environment values over caller-provided opposites", async () => {
+    const isolationEnvironment = {
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+      CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
+      CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      CLAUDE_CODE_SKIP_PROMPT_HISTORY: "1"
+    } as const;
+    const environmentKeys = [...Object.keys(isolationEnvironment), "HOME"];
+    writeFixture(`
+      const keys = ${JSON.stringify(environmentKeys)};
+      process.stdin.resume();
+      process.stdin.on("end", () => process.stdout.write(JSON.stringify({
+        argv: process.argv.slice(2),
+        env: Object.fromEntries(keys.map((key) => [key, process.env[key]]))
+      })));
+    `, "claude");
+    const oppositeEnvironment = Object.fromEntries(
+      Object.keys(isolationEnvironment).map((key) => [key, "0"])
+    );
+    const run = createRunner(oppositeEnvironment);
+
+    const result = await run({
+      command: "claude",
+      args: claudeAnalysisArgs(),
+      cwd: tempDir,
+      stdin: "prompt-via-stdin-only",
+      timeoutMs: 60_000
+    });
+
+    expect(JSON.parse(result.stdout)).toEqual({
+      argv: claudeAnalysisArgs(),
+      env: { ...isolationEnvironment, HOME: tempDir }
+    });
   });
 
   it("delivers stdin to an allowed provider command", async () => {
@@ -267,6 +309,38 @@ function createRunner(extraEnvironment: NodeJS.ProcessEnv = {}, forceKillDelayMs
     },
     forceKillDelayMs
   });
+}
+
+function claudeAnalysisArgs(): string[] {
+  return [
+    "-p",
+    "--output-format",
+    "json",
+    "--permission-mode",
+    "plan",
+    "--max-turns",
+    "1",
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+    "--mcp-config",
+    JSON.stringify({ mcpServers: {} }),
+    "--tools",
+    "",
+    "--no-session-persistence"
+  ];
+}
+
+function withoutOption(args: readonly string[], option: string, hasValue = false): string[] {
+  const index = args.indexOf(option);
+  return args.filter((_arg, candidateIndex) =>
+    candidateIndex !== index && (!hasValue || candidateIndex !== index + 1)
+  );
+}
+
+function replaceOptionValue(args: readonly string[], option: string, value: string): string[] {
+  const index = args.indexOf(option);
+  return args.map((arg, candidateIndex) => candidateIndex === index + 1 ? value : arg);
 }
 
 function commandInput(overrides: Partial<{

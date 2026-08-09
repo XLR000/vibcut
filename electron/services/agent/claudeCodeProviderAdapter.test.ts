@@ -90,12 +90,23 @@ describe("ClaudeCodeProviderAdapter", () => {
         "--permission-mode",
         "plan",
         "--max-turns",
-        "1"
+        "1",
+        "--setting-sources",
+        "",
+        "--strict-mcp-config",
+        "--mcp-config",
+        JSON.stringify({ mcpServers: {} }),
+        "--tools",
+        "",
+        "--no-session-persistence"
       ],
       timeoutMs: 60_000,
       signal: controller.signal
     });
     expect(command.cwd).not.toBe(process.cwd());
+    expect(command.args).not.toContain(capturedPrompt);
+    expect(command.args.join("\n")).not.toContain("删除无意义表达");
+    expect(command.stdin).toBe(capturedPrompt);
     expect(fs.existsSync(command.cwd)).toBe(false);
     expect(JSON.parse(capturedPrompt)).toMatchObject({
       task: expect.stringContaining("JSON"),

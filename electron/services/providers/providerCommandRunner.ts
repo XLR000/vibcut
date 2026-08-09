@@ -4,6 +4,14 @@ import path from "node:path";
 export const PROVIDER_COMMAND_OUTPUT_LIMIT_BYTES = 1_048_576;
 export const PROVIDER_COMMAND_MAX_TIMEOUT_MS = 60_000;
 const FORCE_KILL_DELAY_MS = 2_000;
+const CLAUDE_ISOLATION_ENVIRONMENT = {
+  CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+  CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
+  CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
+  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  CLAUDE_CODE_SKIP_PROMPT_HISTORY: "1"
+} as const;
 
 export type ProviderCommandName = "codex" | "claude";
 export type ProviderCommandFailureKind =
@@ -189,14 +197,22 @@ function isAllowedCodexAnalysis(args: readonly string[], cwd: string): boolean {
 }
 
 function isAllowedClaudeAnalysis(args: readonly string[]): boolean {
-  return args.length === 7
+  return args.length === 15
     && args[0] === "-p"
     && args[1] === "--output-format"
     && args[2] === "json"
     && args[3] === "--permission-mode"
     && args[4] === "plan"
     && args[5] === "--max-turns"
-    && args[6] === "1";
+    && args[6] === "1"
+    && args[7] === "--setting-sources"
+    && args[8] === ""
+    && args[9] === "--strict-mcp-config"
+    && args[10] === "--mcp-config"
+    && args[11] === '{"mcpServers":{}}'
+    && args[12] === "--tools"
+    && args[13] === ""
+    && args[14] === "--no-session-persistence";
 }
 
 function getMinimalEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -205,7 +221,7 @@ function getMinimalEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEn
     const value = environment[key];
     if (value) minimal[key] = value;
   }
-  return minimal;
+  return { ...minimal, ...CLAUDE_ISOLATION_ENVIRONMENT };
 }
 
 function getProviderCommandErrorMessage(kind: ProviderCommandFailureKind): string {

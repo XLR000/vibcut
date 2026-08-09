@@ -47,7 +47,15 @@ export class ClaudeCodeProviderAdapter implements AgentProviderAdapter {
           "--permission-mode",
           "plan",
           "--max-turns",
-          "1"
+          "1",
+          "--setting-sources",
+          "",
+          "--strict-mcp-config",
+          "--mcp-config",
+          '{"mcpServers":{}}',
+          "--tools",
+          "",
+          "--no-session-persistence"
         ],
         cwd,
         stdin: prompt,
