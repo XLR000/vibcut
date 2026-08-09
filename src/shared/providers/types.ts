@@ -2,6 +2,25 @@ export type ProviderType = "Codex" | "ClaudeCode" | "ThirdPartyAPI";
 export type ProviderPreset = "codex-cli" | "claude-code-cli" | "qwen-bailian" | "custom-responses";
 export type ProviderAuthStatus = "not_configured" | "connecting" | "connected" | "error" | "unavailable";
 
+export const DEFAULT_PROVIDER_PRESET: Record<ProviderType, ProviderPreset> = {
+  Codex: "codex-cli",
+  ClaudeCode: "claude-code-cli",
+  ThirdPartyAPI: "custom-responses"
+};
+
+export const PROVIDER_PRESETS_BY_TYPE = {
+  Codex: ["codex-cli"],
+  ClaudeCode: ["claude-code-cli"],
+  ThirdPartyAPI: ["qwen-bailian", "custom-responses"]
+} as const satisfies Record<ProviderType, readonly ProviderPreset[]>;
+
+export function isProviderPresetForType(
+  providerType: ProviderType,
+  preset: ProviderPreset
+): boolean {
+  return (PROVIDER_PRESETS_BY_TYPE[providerType] as readonly ProviderPreset[]).includes(preset);
+}
+
 export interface ProviderConfigSummary {
   id: string;
   providerType: ProviderType;
@@ -18,9 +37,15 @@ export interface ProviderConfigSummary {
   updatedAt: number;
 }
 
-export interface SaveProviderConfigInput {
-  providerType: ProviderType;
-  preset?: ProviderPreset;
+interface ProviderConfigInputBase {
   modelId?: string;
   reasoningLevel?: string;
 }
+
+export type SaveProviderConfigInput =
+  | (ProviderConfigInputBase & { providerType: "Codex"; preset?: "codex-cli" })
+  | (ProviderConfigInputBase & { providerType: "ClaudeCode"; preset?: "claude-code-cli" })
+  | (ProviderConfigInputBase & {
+    providerType: "ThirdPartyAPI";
+    preset?: "qwen-bailian" | "custom-responses";
+  });

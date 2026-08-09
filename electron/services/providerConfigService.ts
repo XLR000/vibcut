@@ -2,23 +2,18 @@ import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { AppDatabase } from "../db/client";
 import { providerConfigs, type ProviderConfigRow } from "../db/schema";
-import type {
-  ProviderConfigSummary,
-  ProviderPreset,
-  ProviderType,
-  SaveProviderConfigInput
+import {
+  DEFAULT_PROVIDER_PRESET,
+  isProviderPresetForType,
+  type ProviderConfigSummary,
+  type ProviderType,
+  type SaveProviderConfigInput
 } from "../../src/shared/providers/types";
 
 const PROVIDER_LABELS: Record<ProviderType, string> = {
   Codex: "Codex",
   ClaudeCode: "Claude Code",
   ThirdPartyAPI: "第三方 API"
-};
-
-const LEGACY_PRESET: Record<ProviderType, ProviderPreset> = {
-  Codex: "codex-cli",
-  ClaudeCode: "claude-code-cli",
-  ThirdPartyAPI: "custom-responses"
 };
 
 export interface ProviderConfigServiceOptions {
@@ -56,7 +51,7 @@ export class ProviderConfigService {
       authStatus: "not_configured",
       modelId: null,
       reasoningLevel: null,
-      preset: LEGACY_PRESET[providerType],
+      preset: DEFAULT_PROVIDER_PRESET[providerType],
       baseUrl: null,
       lastError: null,
       credentialConfigured: false,
@@ -72,8 +67,15 @@ export class ProviderConfigService {
 
   saveDefaultProvider(input: SaveProviderConfigInput): ProviderConfigSummary {
     const timestamp = this.now();
-    const preset = input.preset ?? LEGACY_PRESET[input.providerType];
-    const existingProviderCondition = eq(providerConfigs.providerPreset, preset);
+    const preset = input.preset ?? DEFAULT_PROVIDER_PRESET[input.providerType];
+    if (!isProviderPresetForType(input.providerType, preset)) {
+      throw new Error(`Preset "${preset}" is not valid for provider type "${input.providerType}"`);
+    }
+
+    const existingProviderCondition = and(
+      eq(providerConfigs.providerType, input.providerType),
+      eq(providerConfigs.providerPreset, preset)
+    );
     const legacyProviderCondition = and(
       eq(providerConfigs.providerType, input.providerType),
       isNull(providerConfigs.providerPreset)
@@ -82,7 +84,7 @@ export class ProviderConfigService {
       .select()
       .from(providerConfigs)
       .where(
-        preset === LEGACY_PRESET[input.providerType]
+        preset === DEFAULT_PROVIDER_PRESET[input.providerType]
           ? or(existingProviderCondition, legacyProviderCondition)
           : existingProviderCondition
       )
@@ -149,7 +151,7 @@ function toSummary(row: ProviderConfigRow): ProviderConfigSummary {
     authStatus: row.authStatus,
     modelId: row.modelId,
     reasoningLevel: row.reasoningLevel,
-    preset: row.providerPreset ?? LEGACY_PRESET[row.providerType],
+    preset: row.providerPreset ?? DEFAULT_PROVIDER_PRESET[row.providerType],
     baseUrl: row.baseUrl,
     lastError: row.lastError,
     credentialConfigured: row.credentialConfigured === 1,

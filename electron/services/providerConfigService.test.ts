@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAppDatabase, type AppDatabase } from "../db/client";
+import type { SaveProviderConfigInput } from "../../src/shared/providers/types";
 import { ProviderConfigService } from "./providerConfigService";
 
 let tempDir: string;
@@ -75,6 +76,53 @@ describe("ProviderConfigService", () => {
     });
     expect(qwen).toMatchObject({
       providerType: "ThirdPartyAPI",
+      modelId: "qwen-max",
+      isDefault: true
+    });
+  });
+
+  it("rejects presets that do not belong to the provider type without writing a row", () => {
+    const invalidInput = {
+      providerType: "Codex",
+      preset: "qwen-bailian"
+    } as unknown as SaveProviderConfigInput;
+
+    expect(() => providerConfigService.saveDefaultProvider(invalidInput)).toThrow(
+      'Preset "qwen-bailian" is not valid for provider type "Codex"'
+    );
+    expect(
+      database.sqlite.prepare("SELECT COUNT(*) AS count FROM provider_configs").get()
+    ).toEqual({ count: 0 });
+  });
+
+  it("does not reuse a preset row that belongs to another provider type", () => {
+    database.sqlite.exec(`
+      INSERT INTO provider_configs (
+        id, provider_type, display_name, auth_status, provider_preset,
+        is_default, created_at, updated_at
+      ) VALUES (
+        'invalid-codex-qwen', 'Codex', 'Invalid Codex', 'connected', 'qwen-bailian',
+        1, 1, 1
+      )
+    `);
+
+    providerConfigService.saveDefaultProvider({
+      providerType: "ThirdPartyAPI",
+      preset: "qwen-bailian",
+      modelId: "qwen-max"
+    });
+
+    const providers = providerConfigService.listProviders();
+
+    expect(providers).toHaveLength(2);
+    expect(providers.find((provider) => provider.id === "invalid-codex-qwen")).toMatchObject({
+      providerType: "Codex",
+      modelId: null,
+      isDefault: false
+    });
+    expect(providers.find((provider) => provider.id === "provider-1")).toMatchObject({
+      providerType: "ThirdPartyAPI",
+      preset: "qwen-bailian",
       modelId: "qwen-max",
       isDefault: true
     });
