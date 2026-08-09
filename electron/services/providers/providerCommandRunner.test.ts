@@ -65,6 +65,58 @@ describe("provider command runner", () => {
     expect((error as Error).message).not.toContain(credential);
   });
 
+  it("never exposes raw process output from a failed command", async () => {
+    const stdin = "stdin-sentinel-value";
+    const authorization = "Authorization: arbitrary-secret";
+    const bareValue = "opaque-credential-material";
+    const stdout = "stdout-sentinel-value";
+    writeFixture(
+      `process.stdout.write(${JSON.stringify(stdout)}); process.stderr.write(${JSON.stringify(`${authorization}\n${bareValue}\n${stdin}`)}); process.exit(1);`
+    );
+    const run = createRunner();
+
+    let error: Error | null = null;
+    try {
+      await run(commandInput({ stdin }));
+    } catch (reason) {
+      error = reason as Error;
+    }
+    if (!error) throw new Error("Expected provider command to fail");
+    const visibleErrorState = JSON.stringify({
+      error,
+      message: error.message,
+      stack: error.stack,
+      enumerable: Object.values(error)
+    });
+
+    expect(error).toBeInstanceOf(ProviderCommandError);
+    expect(error.message).toBe("Provider command failed");
+    expect(error.message.length).toBeLessThanOrEqual(4_000);
+    for (const value of [authorization, bareValue, stdin, stdout]) {
+      expect(error.message).not.toContain(value);
+      expect(visibleErrorState).not.toContain(value);
+    }
+  });
+
+  it("classifies an unsupported Claude auth command without preserving stderr", async () => {
+    writeFixture("process.stderr.write('unknown command: auth'); process.exit(1);", "claude");
+    const run = createRunner();
+
+    const error = await run({
+      command: "claude",
+      args: ["auth", "status"],
+      cwd: tempDir,
+      timeoutMs: 5_000
+    }).catch((reason: unknown) => reason);
+
+    expect(error).toMatchObject({
+      kind: "failed",
+      reason: "unsupported_command",
+      message: "Provider command failed"
+    });
+    expect(JSON.stringify(error)).not.toContain("unknown command");
+  });
+
   it("terminates the child process when combined output exceeds one megabyte", async () => {
     writeFixture("process.stdout.write('x'.repeat(1_048_577)); setInterval(() => undefined, 1_000);");
     const run = createRunner();
@@ -97,7 +149,7 @@ function commandInput(overrides: Partial<{
   };
 }
 
-function writeFixture(source: string): void {
-  const fixturePath = path.join(tempDir, "codex");
+function writeFixture(source: string, command = "codex"): void {
+  const fixturePath = path.join(tempDir, command);
   fs.writeFileSync(fixturePath, `#!/usr/bin/env node\n${source}\n`, { mode: 0o755 });
 }

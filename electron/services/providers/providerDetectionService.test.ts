@@ -22,7 +22,7 @@ describe("ProviderDetectionService", () => {
   it("maps a Codex authentication failure to not configured without its credential text", async () => {
     const credential = "private-credential-material";
     const runCommand = vi.fn<ProviderCommandRunner>().mockRejectedValue(
-      new ProviderCommandError("failed", `login rejected: ${credential}`)
+      new ProviderCommandError("failed", "nonzero_exit")
     );
     const service = new ProviderDetectionService({ runCommand });
 
@@ -48,10 +48,28 @@ describe("ProviderDetectionService", () => {
     }));
   });
 
+  it("returns error when Claude does not support the auth status command", async () => {
+    const runCommand = vi.fn<ProviderCommandRunner>().mockRejectedValue(
+      new ProviderCommandError("failed", "unsupported_command")
+    );
+    const service = new ProviderDetectionService({ runCommand });
+
+    await expect(service.detectClaudeCode()).resolves.toEqual({ status: "error" });
+  });
+
+  it("returns not configured when Claude auth status exits non-zero", async () => {
+    const runCommand = vi.fn<ProviderCommandRunner>().mockRejectedValue(
+      new ProviderCommandError("failed", "nonzero_exit")
+    );
+    const service = new ProviderDetectionService({ runCommand });
+
+    await expect(service.detectClaudeCode()).resolves.toEqual({ status: "not_configured" });
+  });
+
   it("maps an unexpected Claude command failure to a redacted error state", async () => {
     const credential = "private-credential-material";
     const runCommand = vi.fn<ProviderCommandRunner>().mockRejectedValue(
-      new ProviderCommandError("timeout", `timed out with ${credential}`)
+      new ProviderCommandError("timeout")
     );
     const service = new ProviderDetectionService({ runCommand });
 

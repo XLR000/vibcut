@@ -4,7 +4,6 @@ import path from "node:path";
 export const PROVIDER_COMMAND_OUTPUT_LIMIT_BYTES = 1_048_576;
 export const PROVIDER_COMMAND_MAX_TIMEOUT_MS = 60_000;
 const FORCE_KILL_DELAY_MS = 2_000;
-const ERROR_OUTPUT_LIMIT_CHARS = 4_000;
 
 export type ProviderCommandName = "codex" | "claude";
 export type ProviderCommandFailureKind =
@@ -13,6 +12,7 @@ export type ProviderCommandFailureKind =
   | "output_limit"
   | "timeout"
   | "unavailable";
+export type ProviderCommandFailureReason = "nonzero_exit" | "unsupported_command";
 
 export interface CommandInput {
   command: ProviderCommandName;
@@ -34,12 +34,12 @@ export interface ProviderCommandRunnerOptions {
 }
 
 export class ProviderCommandError extends Error {
-  constructor(
-    readonly kind: ProviderCommandFailureKind,
-    message: string
-  ) {
-    super(message);
+  readonly reason: ProviderCommandFailureReason | undefined;
+
+  constructor(readonly kind: ProviderCommandFailureKind, reason?: unknown) {
+    super(getProviderCommandErrorMessage(kind));
     this.name = "ProviderCommandError";
+    this.reason = isProviderCommandFailureReason(reason) ? reason : undefined;
   }
 }
 
@@ -57,7 +57,7 @@ export const runProviderCommand = createProviderCommandRunner();
 function runCommand(input: CommandInput, environment: NodeJS.ProcessEnv): Promise<CommandResult> {
   assertSafeInput(input);
   if (input.signal?.aborted) {
-    return Promise.reject(new ProviderCommandError("cancelled", "Provider command cancelled"));
+    return Promise.reject(new ProviderCommandError("cancelled"));
   }
 
   return new Promise((resolve, reject) => {
@@ -110,20 +110,17 @@ function runCommand(input: CommandInput, environment: NodeJS.ProcessEnv): Promis
     const onChildError = (error: NodeJS.ErrnoException) => {
       const kind: ProviderCommandFailureKind = error.code === "ENOENT" ? "unavailable" : "failed";
       finish(() => {
-        reject(new ProviderCommandError(kind, getStartErrorMessage(kind)));
+        reject(new ProviderCommandError(kind));
       });
     };
     const onClose = (code: number | null) => {
       finish(() => {
         if (failureKind) {
-          reject(new ProviderCommandError(failureKind, getTerminationMessage(failureKind)));
+          reject(new ProviderCommandError(failureKind));
           return;
         }
         if (code !== 0) {
-          reject(new ProviderCommandError(
-            "failed",
-            getExitErrorMessage(Buffer.concat(stderrChunks).toString("utf8"), input.stdin)
-          ));
+          reject(new ProviderCommandError("failed", getExitReason(input, stderrChunks)));
           return;
         }
         resolve({
@@ -171,27 +168,22 @@ function getMinimalEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEn
   return minimal;
 }
 
-function getStartErrorMessage(kind: ProviderCommandFailureKind): string {
-  return kind === "unavailable" ? "Provider CLI is unavailable" : "Provider command could not start";
-}
-
-function getTerminationMessage(kind: Exclude<ProviderCommandFailureKind, "failed" | "unavailable">): string {
+function getProviderCommandErrorMessage(kind: ProviderCommandFailureKind): string {
+  if (kind === "unavailable") return "Provider CLI is unavailable";
   if (kind === "cancelled") return "Provider command cancelled";
   if (kind === "timeout") return "Provider command timed out";
-  return "Provider command output exceeded the allowed limit";
+  if (kind === "output_limit") return "Provider command output exceeded the allowed limit";
+  return "Provider command failed";
 }
 
-function getExitErrorMessage(stderr: string, stdin?: string): string {
-  const details = redactErrorOutput(stderr, stdin);
-  return details ? `Provider command failed: ${details}` : "Provider command failed";
+function isProviderCommandFailureReason(value: unknown): value is ProviderCommandFailureReason {
+  return value === "nonzero_exit" || value === "unsupported_command";
 }
 
-function redactErrorOutput(value: string, stdin?: string): string {
-  let redacted = value;
-  if (stdin) redacted = redacted.split(stdin).join("[redacted input]");
-  redacted = redacted
-    .replace(/\b(?:api[_-]?key|token|password|secret)\s*[:=]\s*[^\s,;]+/giu, "$1=[redacted]")
-    .replace(/\bBearer\s+[^\s,;]+/giu, "Bearer [redacted]")
-    .replace(/\bsk-[A-Za-z0-9_-]+/gu, "[redacted credential]");
-  return redacted.trim().slice(-ERROR_OUTPUT_LIMIT_CHARS);
+function getExitReason(input: CommandInput, stderrChunks: Buffer[]): ProviderCommandFailureReason {
+  if (input.command !== "claude") return "nonzero_exit";
+  const stderr = Buffer.concat(stderrChunks).toString("utf8");
+  return /\b(?:unknown|unrecognized|unsupported|invalid)\s+(?:sub)?command\b|\bno such command\b/iu.test(stderr)
+    ? "unsupported_command"
+    : "nonzero_exit";
 }

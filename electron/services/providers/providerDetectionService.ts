@@ -48,6 +48,7 @@ export class ProviderDetectionService {
     } catch (error) {
       if (!(error instanceof ProviderCommandError)) return { status: "error" };
       if (error.kind === "unavailable") return { status: "unavailable" };
+      if (command === "claude" && error.reason === "unsupported_command") return { status: "error" };
       if (error.kind === "failed") return { status: "not_configured" };
       return { status: "error" };
     }
