@@ -6,7 +6,7 @@ import type {
 } from "../../../src/shared/agent/types";
 import type { TranscriptSummary } from "../../../src/shared/transcripts/types";
 import type { TalkingHeadDetection } from "../skills/builtinTalkingHeadSkill";
-import { containsCredentialMarker } from "./outboundContextSanitizer";
+import { containsSecret } from "./outboundContextSanitizer";
 
 const modelResponseSchema = z.object({
   detections: z.array(z.unknown())
@@ -129,16 +129,30 @@ export function mergeModelDetections(
 }
 
 function parseModelResponse(text: string): z.infer<typeof modelResponseSchema> {
-  if (containsCredentialMarker(text)) throw new Error("模型未返回有效剪辑建议");
   const json = extractJson(text);
   try {
-    const parsed = JSON.parse(json);
+    const parsed: unknown = JSON.parse(json);
+    assertNoSecrets(parsed);
     const validation = modelResponseSchema.safeParse(parsed);
     if (validation.success) return validation.data;
   } catch {
     // External response text must not be surfaced through the failure message.
   }
   throw new Error("模型未返回有效剪辑建议");
+}
+
+function assertNoSecrets(value: unknown): void {
+  if (typeof value === "string") {
+    if (containsSecret(value)) throw new Error("Unsafe provider output");
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) assertNoSecrets(item);
+    return;
+  }
+  if (typeof value === "object" && value !== null) {
+    for (const item of Object.values(value)) assertNoSecrets(item);
+  }
 }
 
 function extractJson(text: string): string {

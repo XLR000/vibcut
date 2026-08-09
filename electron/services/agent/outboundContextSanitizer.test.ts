@@ -73,11 +73,11 @@ describe("sanitizeOutboundContext", () => {
     expectErrorSurfaceNotToContain(error, [unsafePath, credential]);
   });
 
-  it("does not treat URLs, in-word slashes, or JSON slash escapes as POSIX paths", () => {
+  it("preserves legal URLs, prose slashes, educational bearer text, and JSON slash escapes", () => {
     const input = {
       instruction: "参考 https://example.com/video/path?next=/Users/public 和抖音/小红书",
       skillRules: String.raw`JSON {"url":"https:\/\/example.com\/v1"}`,
-      transcript: [{ startMs: 1_000, endMs: 2_000, text: "保留 A/B 对照" }],
+      transcript: [{ startMs: 1_000, endMs: 2_000, text: "保留 A/B test 和 Bearer authentication" }],
       localCandidates: []
     };
 

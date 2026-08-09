@@ -9,8 +9,10 @@ import type { AgentProviderInput } from "./providerAdapterContract";
 import { ResponsesProviderAdapter } from "./responsesProviderAdapter";
 
 const UNSAFE_CONTEXTS = [
-  ["Unicode-first POSIX path", "/用户/私密视频.mov"],
-  ["home-relative path", "~/private/video.mov"],
+  ["adjacent hidden home-relative path", "文件在~/.env"],
+  ["adjacent single-segment home-relative path", "文件在~/private"],
+  ["adjacent single-segment POSIX path", "文件在/私密.mov"],
+  ["adjacent nested Unicode POSIX path", "文件在/用户/私密视频.mov"],
   ["URL userinfo", "https://alice:private-password@example.com/video"]
 ] as const;
 
