@@ -88,6 +88,10 @@ function createProvider(isDefault: boolean): ProviderConfigSummary {
     authStatus: "not_configured",
     modelId: null,
     reasoningLevel: null,
+    preset: "codex-cli",
+    baseUrl: null,
+    lastError: null,
+    credentialConfigured: false,
     isDefault,
     createdAt: 0,
     updatedAt: Number(isDefault)

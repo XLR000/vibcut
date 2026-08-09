@@ -84,6 +84,14 @@ function provider(providerType: ProviderConfigSummary["providerType"]): Provider
     authStatus: "connected",
     modelId: null,
     reasoningLevel: null,
+    preset: providerType === "Codex"
+      ? "codex-cli"
+      : providerType === "ClaudeCode"
+        ? "claude-code-cli"
+        : "custom-responses",
+    baseUrl: null,
+    lastError: null,
+    credentialConfigured: true,
     isDefault: true,
     createdAt: 1,
     updatedAt: 1

@@ -1,5 +1,6 @@
 export type ProviderType = "Codex" | "ClaudeCode" | "ThirdPartyAPI";
-export type ProviderAuthStatus = "not_configured" | "connecting" | "connected" | "error";
+export type ProviderPreset = "codex-cli" | "claude-code-cli" | "qwen-bailian" | "custom-responses";
+export type ProviderAuthStatus = "not_configured" | "connecting" | "connected" | "error" | "unavailable";
 
 export interface ProviderConfigSummary {
   id: string;
@@ -8,6 +9,10 @@ export interface ProviderConfigSummary {
   authStatus: ProviderAuthStatus;
   modelId: string | null;
   reasoningLevel: string | null;
+  preset: ProviderPreset;
+  baseUrl: string | null;
+  lastError: string | null;
+  credentialConfigured: boolean;
   isDefault: boolean;
   createdAt: number;
   updatedAt: number;

@@ -4,6 +4,7 @@ import type { AppDatabase } from "../db/client";
 import { providerConfigs, type ProviderConfigRow } from "../db/schema";
 import type {
   ProviderConfigSummary,
+  ProviderPreset,
   ProviderType,
   SaveProviderConfigInput
 } from "../../src/shared/providers/types";
@@ -12,6 +13,12 @@ const PROVIDER_LABELS: Record<ProviderType, string> = {
   Codex: "Codex",
   ClaudeCode: "Claude Code",
   ThirdPartyAPI: "第三方 API"
+};
+
+const LEGACY_PRESET: Record<ProviderType, ProviderPreset> = {
+  Codex: "codex-cli",
+  ClaudeCode: "claude-code-cli",
+  ThirdPartyAPI: "custom-responses"
 };
 
 export interface ProviderConfigServiceOptions {
@@ -49,6 +56,10 @@ export class ProviderConfigService {
       authStatus: "not_configured",
       modelId: null,
       reasoningLevel: null,
+      preset: LEGACY_PRESET[providerType],
+      baseUrl: null,
+      lastError: null,
+      credentialConfigured: false,
       isDefault: false,
       createdAt: 0,
       updatedAt: 0
@@ -91,6 +102,10 @@ export class ProviderConfigService {
       authStatus: "not_configured" as const,
       modelId: input.modelId ?? null,
       reasoningLevel: input.reasoningLevel ?? null,
+      providerPreset: LEGACY_PRESET[input.providerType],
+      baseUrl: null,
+      lastError: null,
+      credentialConfigured: 0,
       isDefault: 1,
       createdAt: timestamp,
       updatedAt: timestamp
@@ -123,6 +138,10 @@ function toSummary(row: ProviderConfigRow): ProviderConfigSummary {
     authStatus: row.authStatus,
     modelId: row.modelId,
     reasoningLevel: row.reasoningLevel,
+    preset: row.providerPreset ?? LEGACY_PRESET[row.providerType],
+    baseUrl: row.baseUrl,
+    lastError: row.lastError,
+    credentialConfigured: row.credentialConfigured === 1,
     isDefault: row.isDefault === 1,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt

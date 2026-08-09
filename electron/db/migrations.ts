@@ -1,3 +1,5 @@
+import type Database from "better-sqlite3";
+
 export const INITIAL_MIGRATION_SQL = `
 CREATE TABLE IF NOT EXISTS projects (
   id TEXT PRIMARY KEY NOT NULL,
@@ -365,3 +367,27 @@ CREATE TABLE IF NOT EXISTS export_jobs (
 CREATE INDEX IF NOT EXISTS idx_export_jobs_project_media
   ON export_jobs(project_id, media_asset_id, updated_at);
 `;
+
+export function migrateProviderConfigColumns(sqlite: Database.Database): void {
+  const existingColumns = new Set(
+    (sqlite.prepare("PRAGMA table_info(provider_configs)").all() as Array<{ name: string }>).map(
+      (column) => column.name
+    )
+  );
+
+  const missingColumns = [
+    ["provider_preset", "ALTER TABLE provider_configs ADD COLUMN provider_preset TEXT"],
+    ["base_url", "ALTER TABLE provider_configs ADD COLUMN base_url TEXT"],
+    ["last_error", "ALTER TABLE provider_configs ADD COLUMN last_error TEXT"],
+    [
+      "credential_configured",
+      "ALTER TABLE provider_configs ADD COLUMN credential_configured INTEGER NOT NULL DEFAULT 0"
+    ]
+  ] as const;
+
+  for (const [columnName, statement] of missingColumns) {
+    if (!existingColumns.has(columnName)) {
+      sqlite.exec(statement);
+    }
+  }
+}
