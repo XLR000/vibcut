@@ -24,12 +24,12 @@ describe("CodexProviderAdapter", () => {
     const adapter = new CodexProviderAdapter({ runCommand, createTemporaryDirectory: createDirectory });
 
     const error = await adapter.analyze(input({
-      instruction: `压紧 ${values.posixPath} ${values.privateValue}`
+      instruction: `压紧 ${values.arbitraryPosixPath} ${values.privateValue}`
     })).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("模型分析上下文无法安全清洗");
-    expectErrorSurfaceNotToContain(error as Error, [values.posixPath, values.privateValue]);
+    expectErrorSurfaceNotToContain(error as Error, [values.arbitraryPosixPath, values.privateValue]);
     expect(createDirectory).not.toHaveBeenCalled();
     expect(runCommand).not.toHaveBeenCalled();
   });
@@ -197,6 +197,7 @@ function sensitiveValues() {
   const privateValue = ["codex", "review", "credential", "sentinel"].join("-");
   const commonCredential = ["sk", "codex", "review", "sentinel"].join("-");
   return {
+    arbitraryPosixPath: "/usr/local/bin/private tool",
     posixPath: "/Users/reviewer/codex/private.mov",
     linuxPath: "/home/reviewer/codex/transcript.txt",
     windowsPath: "C:\\Users\\reviewer\\codex.txt",

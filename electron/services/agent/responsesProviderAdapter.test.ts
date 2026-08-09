@@ -18,12 +18,12 @@ describe("ResponsesProviderAdapter", () => {
     });
 
     const error = await adapter.analyze(input({
-      transcript: transcript(`字幕 ${values.fileUrl} ${values.vaultCredential}`)
+      transcript: transcript(`字幕 ${values.arbitraryPosixPath} ${values.vaultCredential}`)
     })).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("模型分析上下文无法安全清洗");
-    expectErrorSurfaceNotToContain(error as Error, [values.fileUrl, values.vaultCredential]);
+    expectErrorSurfaceNotToContain(error as Error, [values.arbitraryPosixPath, values.vaultCredential]);
     expect(responsesClient.create).not.toHaveBeenCalled();
   });
 
@@ -232,6 +232,7 @@ function sensitiveValues() {
   const vaultCredential = ["responses", "vault", "review", "sentinel"].join("-");
   const commonCredential = ["sk", "responses", "review", "sentinel"].join("-");
   return {
+    arbitraryPosixPath: "/custom-root/private file.mov",
     posixPath: "/Users/reviewer/responses/private.mov",
     fileUrl: "file:///home/reviewer/responses.txt",
     windowsPath: "D:\\private\\responses.txt",

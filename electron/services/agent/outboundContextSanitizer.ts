@@ -4,7 +4,7 @@ const INVALID_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
 const UNPAIRED_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u;
 const PATH_START_MARKERS = [
   /file:\/\//iu,
-  /\/(?:Users|home|var|tmp|private|Volumes|workspace|opt|etc|root|mnt|media|srv)\//u,
+  /(?:^|[\s"'`()\[\]{}<>=,:;!?，。；：！？、“”‘’])\/(?![\/\s\\])/u,
   /(?:^|[^\p{L}\p{N}_])[A-Za-z]:[\\/]/u,
   /\\\\/u
 ] as const;

@@ -24,12 +24,12 @@ describe("ClaudeCodeProviderAdapter", () => {
     const adapter = new ClaudeCodeProviderAdapter({ runCommand, createTemporaryDirectory: createDirectory });
 
     const error = await adapter.analyze(input({
-      skillRules: `规则 ${values.uncPath} ${values.privateValue}`
+      skillRules: `规则 ${values.arbitraryPosixPath} ${values.privateValue}`
     })).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("模型分析上下文无法安全清洗");
-    expectErrorSurfaceNotToContain(error as Error, [values.uncPath, values.privateValue]);
+    expectErrorSurfaceNotToContain(error as Error, [values.arbitraryPosixPath, values.privateValue]);
     expect(createDirectory).not.toHaveBeenCalled();
     expect(runCommand).not.toHaveBeenCalled();
   });
@@ -181,6 +181,7 @@ function sensitiveValues() {
   const privateValue = ["claude", "review", "credential", "sentinel"].join("-");
   const commonCredential = ["sk", "claude", "review", "sentinel"].join("-");
   return {
+    arbitraryPosixPath: "/Library/Application Support/private.mov",
     linuxPath: "/workspace/claude/private.txt",
     fileUrl: "file:///Users/reviewer/claude.txt",
     uncPath: "\\\\server\\claude\\secret.txt",

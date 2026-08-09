@@ -51,13 +51,19 @@ describe("sanitizeOutboundContext", () => {
   it.each([
     ["Unix user path", "/Users/reviewer/Secret Project/视频.mov"],
     ["Linux home path", "/home/reviewer/Secret Project/视频.mov"],
+    ["Unix system path", "/usr/local/bin/private tool"],
+    ["macOS library path", "/Library/Application Support/private.mov"],
+    ["custom root path", "/custom-root/private file.mov"],
     ["Windows drive path", "C:\\Users\\reviewer\\Secret Project\\视频.mov"],
     ["Windows UNC path", "\\\\review server\\Secret Project\\视频.mov"],
     ["file URL", "file:///Users/reviewer/Secret Project/视频.mov"]
   ])("fails closed on an unquoted %s start marker", (_label, unsafePath) => {
     const credential = sensitiveValues().vaultCredential;
+    const instruction = _label === "Unix system path"
+      ? `${unsafePath} ${credential}`
+      : `剪紧 ${unsafePath} ${credential}`;
     const error = captureError(() => sanitizeOutboundContext({
-      instruction: `剪紧 ${unsafePath} ${credential}`,
+      instruction,
       skillRules: "保留事实",
       transcript: [{ startMs: 1_000, endMs: 2_000, text: "第一句" }],
       localCandidates: []
@@ -65,6 +71,17 @@ describe("sanitizeOutboundContext", () => {
 
     expect(error.message).toBe("模型分析上下文无法安全清洗");
     expectErrorSurfaceNotToContain(error, [unsafePath, credential]);
+  });
+
+  it("does not treat URLs, in-word slashes, or JSON slash escapes as POSIX paths", () => {
+    const input = {
+      instruction: "参考 https://example.com/video/path 和抖音/小红书",
+      skillRules: String.raw`JSON {"url":"https:\/\/example.com\/v1"}`,
+      transcript: [{ startMs: 1_000, endMs: 2_000, text: "保留 A/B 对照" }],
+      localCandidates: []
+    };
+
+    expect(sanitizeOutboundContext(input)).toEqual(input);
   });
 
   it("fails closed on malformed text with a stable serialized error", () => {
