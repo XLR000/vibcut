@@ -4,11 +4,17 @@ const INVALID_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
 const UNPAIRED_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u;
 const NON_POSIX_PATH_START_MARKERS = [
   /file:\/\//iu,
+  /\bhttps?:\/\/[^\s/?#@]+(?::[^\s/?#@]*)?@/iu,
+  /(?:^|[^\p{L}\p{N}_])~[\\/](?=\S)/u,
   /(?:^|[^\p{L}\p{N}_])[A-Za-z]:[\\/]/u,
   /\\\\/u
 ] as const;
 const HTTP_URL_SPAN = /\bhttps?:\/\/[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+/giu;
-const POSIX_ABSOLUTE_PATH_START = /(?<![/\\A-Za-z0-9_.~-])\/(?=[A-Za-z0-9._~-])/u;
+const POSIX_PATH_START_MARKERS = [
+  /(?<![/\\A-Za-z0-9_.~-])\/(?=[A-Za-z0-9._~-])/u,
+  /(?:^|[\s"'([{:=,;，。；：])\/(?=[^\s/\\])/u,
+  /(?<![/\\])\/(?=[^\s/\\]+\/[^\s/\\])/u
+] as const;
 const CREDENTIAL_START_MARKERS = [
   /\bAuthorization\s*[:=]/iu,
   /\bBearer\s+/iu,
@@ -112,13 +118,17 @@ export function assertOutboundTextSafe(
   try {
     assertValidText(value);
     assertNoPathMarkers(value);
-    assertNoMarkers(value, CREDENTIAL_START_MARKERS);
+    if (containsCredentialMarker(value)) throw new Error(UNSAFE_CONTEXT_ERROR);
     if (privateValues.some((privateValue) => !privateValue || value.includes(privateValue))) {
       throw new Error(UNSAFE_CONTEXT_ERROR);
     }
   } catch {
     throw new OutboundContextPrivacyError();
   }
+}
+
+export function containsCredentialMarker(value: string): boolean {
+  return CREDENTIAL_START_MARKERS.some((pattern) => pattern.test(value));
 }
 
 function assertValidText(value: string): void {
@@ -134,7 +144,7 @@ function assertNoMarkers(value: string, patterns: readonly RegExp[]): void {
 function assertNoPathMarkers(value: string): void {
   assertNoMarkers(value, NON_POSIX_PATH_START_MARKERS);
   const withoutHttpUrls = value.replace(HTTP_URL_SPAN, (url) => " ".repeat(url.length));
-  if (POSIX_ABSOLUTE_PATH_START.test(withoutHttpUrls)) throw new Error(UNSAFE_CONTEXT_ERROR);
+  assertNoMarkers(withoutHttpUrls, POSIX_PATH_START_MARKERS);
 }
 
 function assertValidRange(startMs: number, endMs: number): void {

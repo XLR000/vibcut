@@ -6,6 +6,7 @@ import type {
 } from "../../../src/shared/agent/types";
 import type { TranscriptSummary } from "../../../src/shared/transcripts/types";
 import type { TalkingHeadDetection } from "../skills/builtinTalkingHeadSkill";
+import { containsCredentialMarker } from "./outboundContextSanitizer";
 
 const modelResponseSchema = z.object({
   detections: z.array(z.unknown())
@@ -128,6 +129,7 @@ export function mergeModelDetections(
 }
 
 function parseModelResponse(text: string): z.infer<typeof modelResponseSchema> {
+  if (containsCredentialMarker(text)) throw new Error("模型未返回有效剪辑建议");
   const json = extractJson(text);
   try {
     const parsed = JSON.parse(json);
