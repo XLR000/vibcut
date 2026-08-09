@@ -1,0 +1,107 @@
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import fsPromises from "node:fs/promises";
+import path from "node:path";
+
+const PROVIDER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+export interface SafeStoragePort {
+  isAsyncEncryptionAvailable(): Promise<boolean>;
+  encryptString(plaintext: string): Promise<Buffer>;
+  decryptString(ciphertext: Buffer): Promise<string>;
+}
+
+export interface ProviderCredentialVaultOptions {
+  appDataDir: string;
+  safeStorage: SafeStoragePort;
+}
+
+export class ProviderCredentialVault {
+  private readonly appDataDir: string;
+  private readonly safeStorage: SafeStoragePort;
+
+  constructor(options: ProviderCredentialVaultOptions) {
+    this.appDataDir = options.appDataDir;
+    this.safeStorage = options.safeStorage;
+  }
+
+  has(providerId: string): boolean {
+    return fs.existsSync(this.credentialPath(providerId));
+  }
+
+  async save(providerId: string, secret: string): Promise<void> {
+    const credentialPath = this.credentialPath(providerId);
+    await this.assertEncryptionAvailable();
+
+    let encryptedSecret: Buffer;
+    try {
+      encryptedSecret = await this.safeStorage.encryptString(secret);
+    } catch {
+      throw new Error("Unable to encrypt provider credential");
+    }
+
+    const credentialsDir = path.dirname(credentialPath);
+    let temporaryPath: string | null = null;
+    try {
+      await fsPromises.mkdir(credentialsDir, { recursive: true, mode: 0o700 });
+      await fsPromises.chmod(credentialsDir, 0o700);
+
+      temporaryPath = path.join(
+        credentialsDir,
+        `.provider-${providerId}.${randomUUID()}.tmp`
+      );
+      await fsPromises.writeFile(temporaryPath, encryptedSecret, { flag: "wx", mode: 0o600 });
+      await fsPromises.rename(temporaryPath, credentialPath);
+      temporaryPath = null;
+      await fsPromises.chmod(credentialPath, 0o600);
+    } catch {
+      if (temporaryPath) await fsPromises.unlink(temporaryPath).catch(() => undefined);
+      throw new Error("Unable to persist provider credential");
+    }
+  }
+
+  async read(providerId: string): Promise<string | null> {
+    const credentialPath = this.credentialPath(providerId);
+    let encryptedSecret: Buffer;
+    try {
+      encryptedSecret = await fsPromises.readFile(credentialPath);
+    } catch (error) {
+      if (isMissingFileError(error)) return null;
+      throw new Error("Unable to read provider credential");
+    }
+
+    try {
+      return await this.safeStorage.decryptString(encryptedSecret);
+    } catch {
+      throw new Error("Unable to decrypt provider credential");
+    }
+  }
+
+  remove(providerId: string): void {
+    const credentialPath = this.credentialPath(providerId);
+    try {
+      fs.unlinkSync(credentialPath);
+    } catch (error) {
+      if (!isMissingFileError(error)) throw new Error("Unable to remove provider credential");
+    }
+  }
+
+  private async assertEncryptionAvailable(): Promise<void> {
+    try {
+      if (await this.safeStorage.isAsyncEncryptionAvailable()) return;
+    } catch {
+      // The caller only needs to know that secure storage cannot be used.
+    }
+    throw new Error("Secure credential storage is unavailable");
+  }
+
+  private credentialPath(providerId: string): string {
+    if (!PROVIDER_ID_PATTERN.test(providerId)) throw new Error("Invalid provider ID");
+    return path.join(this.appDataDir, "credentials", `provider-${providerId}.bin`);
+  }
+}
+
+function isMissingFileError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error
+    && error.code === "ENOENT";
+}
