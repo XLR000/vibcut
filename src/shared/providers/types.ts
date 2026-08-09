@@ -39,7 +39,7 @@ export interface ProviderConfigSummary {
 
 interface ProviderConfigInputBase {
   modelId?: string;
-  reasoningLevel?: string;
+  reasoningLevel?: "low" | "medium" | "high";
 }
 
 export type SaveProviderConfigInput =
@@ -48,4 +48,14 @@ export type SaveProviderConfigInput =
   | (ProviderConfigInputBase & {
     providerType: "ThirdPartyAPI";
     preset?: "qwen-bailian" | "custom-responses";
+  });
+
+export type ConfigureProviderInput =
+  | (ProviderConfigInputBase & { providerType: "Codex"; preset?: "codex-cli" })
+  | (ProviderConfigInputBase & { providerType: "ClaudeCode"; preset?: "claude-code-cli" })
+  | (ProviderConfigInputBase & {
+    providerType: "ThirdPartyAPI";
+    preset?: "qwen-bailian" | "custom-responses";
+    endpoint?: string;
+    apiKey?: string;
   });

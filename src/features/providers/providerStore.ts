@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type {
   ProviderConfigSummary,
   ProviderType,
-  SaveProviderConfigInput
+  ConfigureProviderInput
 } from "../../shared/providers/types";
 
 interface ProviderState {
@@ -10,7 +10,7 @@ interface ProviderState {
   status: "idle" | "loading" | "saving" | "ready" | "error";
   errorMessage: string | null;
   loadProviders: () => Promise<void>;
-  saveDefaultProvider: (input: SaveProviderConfigInput) => Promise<void>;
+  saveDefaultProvider: (input: ConfigureProviderInput) => Promise<void>;
 }
 
 export const useProviderStore = create<ProviderState>((set) => ({
@@ -34,7 +34,7 @@ export const useProviderStore = create<ProviderState>((set) => ({
     }
   },
 
-  async saveDefaultProvider(input: SaveProviderConfigInput) {
+  async saveDefaultProvider(input: ConfigureProviderInput) {
     const api = window.vibcut?.providers;
     if (!api) {
       set({ status: "error", errorMessage: "Provider 服务未连接" });
@@ -43,7 +43,7 @@ export const useProviderStore = create<ProviderState>((set) => ({
 
     set({ status: "saving", errorMessage: null });
     try {
-      await api.saveDefault(input);
+      await api.configure(input);
       const providers = await api.list();
       set({ providers, status: "ready" });
     } catch (error) {

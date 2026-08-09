@@ -54,7 +54,10 @@ export const IPC_CHANNELS = {
   SKILL_UPDATE: "skill:update",
   SKILL_UNINSTALL: "skill:uninstall",
   PROVIDER_LIST: "provider:list",
-  PROVIDER_SAVE_DEFAULT: "provider:save-default"
+  PROVIDER_CONFIGURE: "provider:configure",
+  PROVIDER_TEST: "provider:test",
+  PROVIDER_CLEAR_CREDENTIAL: "provider:clear-credential",
+  PROVIDER_REFRESH: "provider:refresh"
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

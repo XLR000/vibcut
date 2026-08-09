@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, net, protocol } from "electron";
+import { app, BrowserWindow, ipcMain, net, protocol, safeStorage } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { IPC_CHANNELS } from "../src/shared/ipc/channels";
@@ -19,6 +19,7 @@ import { MediaTaskQueue } from "./services/mediaTaskQueue";
 import { MediaTaskService } from "./services/mediaTaskService";
 import { ProjectService } from "./services/projectService";
 import { ProviderConfigService } from "./services/providerConfigService";
+import { ProviderCredentialVault } from "./security/providerCredentialVault";
 import { TranscriptService } from "./services/transcriptService";
 import { AgentRuntime } from "./services/agent/agentRuntime";
 import { AgentRunService } from "./services/agent/agentRunService";
@@ -115,7 +116,18 @@ app.whenReady().then(async () => {
     mediaImportService,
     projectService
   );
-  const providerConfigService = new ProviderConfigService({ database });
+  const providerCredentialVault = new ProviderCredentialVault({
+    appDataDir,
+    safeStorage: {
+      isAsyncEncryptionAvailable: async () => safeStorage.isEncryptionAvailable(),
+      encryptString: async (plaintext) => safeStorage.encryptString(plaintext),
+      decryptString: async (ciphertext) => safeStorage.decryptString(ciphertext)
+    }
+  });
+  const providerConfigService = new ProviderConfigService({
+    database,
+    credentialVault: providerCredentialVault
+  });
   const transcriptService = new TranscriptService(database);
   const subtitleTrackService = new SubtitleTrackService(database);
   const cropSettingsService = new CropSettingsService(database);

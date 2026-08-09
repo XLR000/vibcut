@@ -110,7 +110,11 @@ const vibcutApi = {
   },
   providers: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_LIST),
-    saveDefault: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_SAVE_DEFAULT, input)
+    configure: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_CONFIGURE, input),
+    testConnection: (providerId: string) => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_TEST, providerId),
+    clearCredential: (providerId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_CLEAR_CREDENTIAL, providerId),
+    refreshStatuses: () => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_REFRESH)
   }
 };
 

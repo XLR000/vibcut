@@ -85,7 +85,10 @@ beforeEach(() => {
           updatedAt: 0
         }
       ]),
-      saveDefault: vi.fn()
+      configure: vi.fn(),
+      testConnection: vi.fn(),
+      clearCredential: vi.fn(),
+      refreshStatuses: vi.fn()
     },
     skills: {
       list: vi.fn().mockResolvedValue([]),

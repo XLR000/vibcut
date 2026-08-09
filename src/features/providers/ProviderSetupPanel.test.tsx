@@ -50,12 +50,15 @@ describe("Provider setup", () => {
         list: vi.fn()
           .mockResolvedValueOnce([provider])
           .mockResolvedValue([savedProvider]),
-        saveDefault: vi.fn(
+        configure: vi.fn(
           () =>
             new Promise<ProviderConfigSummary>((resolve) => {
               resolveSave = resolve;
             })
-        )
+        ),
+        testConnection: vi.fn(),
+        clearCredential: vi.fn(),
+        refreshStatuses: vi.fn()
       }
     };
 
