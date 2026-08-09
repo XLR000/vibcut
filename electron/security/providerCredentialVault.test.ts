@@ -1,10 +1,11 @@
 import fs from "node:fs";
+import fsPromises from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ProviderCredentialVault,
-  type SafeStoragePort
+  type ProviderCredentialFileOperations
 } from "./providerCredentialVault";
 
 let appDataDir: string;
@@ -18,17 +19,26 @@ afterEach(() => {
 });
 
 describe("ProviderCredentialVault", () => {
-  it("persists only the encrypted credential and reads it back", async () => {
-    const vault = new ProviderCredentialVault({ appDataDir, safeStorage: createSafeStorage() });
+  it("persists the exact encrypted bytes and decrypts them through a new vault instance", async () => {
+    const encryptedCredential = Buffer.from([0, 255, 12, 128, 42]);
+    const safeStorage = createSafeStorage({ encryptedCredentials: [encryptedCredential] });
+    const vault = new ProviderCredentialVault({ appDataDir, safeStorage });
 
     await vault.save("claude-code", "vault-input");
 
     const credentialPath = path.join(appDataDir, "credentials", "provider-claude-code.bin");
     expect(vault.has("claude-code")).toBe(true);
+    expect(safeStorage.encryptString).toHaveBeenCalledOnce();
+    expect(safeStorage.encryptString).toHaveBeenCalledWith("vault-input");
+    expect(fs.readFileSync(credentialPath)).toEqual(encryptedCredential);
     expect(fs.readFileSync(credentialPath).includes(Buffer.from("vault-input"))).toBe(false);
     expect(fs.statSync(credentialPath).mode & 0o777).toBe(0o600);
     expect(fs.statSync(path.dirname(credentialPath)).mode & 0o777).toBe(0o700);
-    await expect(vault.read("claude-code")).resolves.toBe("vault-input");
+
+    const reader = new ProviderCredentialVault({ appDataDir, safeStorage });
+    await expect(reader.read("claude-code")).resolves.toBe("vault-input");
+    expect(safeStorage.decryptString).toHaveBeenCalledOnce();
+    expect(safeStorage.decryptString).toHaveBeenCalledWith(encryptedCredential);
   });
 
   it("atomically replaces an existing encrypted credential", async () => {
@@ -43,6 +53,30 @@ describe("ProviderCredentialVault", () => {
     expect(fs.readdirSync(path.dirname(credentialPath))).toEqual(["provider-openai.bin"]);
     await expect(vault.read("openai")).resolves.toBe("second-value");
   });
+
+  it.each(["write", "rename"] as const)(
+    "preserves the existing credential and cleans up temporary files when %s fails",
+    async (failurePoint) => {
+      const safeStorage = createSafeStorage();
+      const originalVault = new ProviderCredentialVault({ appDataDir, safeStorage });
+      const credentialPath = path.join(appDataDir, "credentials", "provider-openai.bin");
+      await originalVault.save("openai", "first-value");
+      const originalCiphertext = fs.readFileSync(credentialPath);
+
+      const fileOperations = createFailingFileOperations(failurePoint);
+      const vault = new ProviderCredentialVault({ appDataDir, safeStorage, fileOperations });
+
+      await expect(vault.save("openai", "second-value")).rejects.toThrow(
+        "Unable to persist provider credential"
+      );
+
+      expect(fs.readFileSync(credentialPath)).toEqual(originalCiphertext);
+      expect(fs.readdirSync(path.dirname(credentialPath))).toEqual(["provider-openai.bin"]);
+      await expect(
+        new ProviderCredentialVault({ appDataDir, safeStorage }).read("openai")
+      ).resolves.toBe("first-value");
+    }
+  );
 
   it("removes a credential", async () => {
     const vault = new ProviderCredentialVault({ appDataDir, safeStorage: createSafeStorage() });
@@ -96,23 +130,45 @@ describe("ProviderCredentialVault", () => {
   });
 });
 
-function createSafeStorage(options: { available?: boolean } = {}): SafeStoragePort {
+function createSafeStorage(options: {
+  available?: boolean;
+  encryptedCredentials?: Buffer[];
+} = {}) {
   const credentials = new Map<string, string>();
+  const encryptedCredentials = [...(options.encryptedCredentials ?? [])];
   let sequence = 0;
 
   return {
-    async isAsyncEncryptionAvailable(): Promise<boolean> {
+    isAsyncEncryptionAvailable: vi.fn(async (): Promise<boolean> => {
       return options.available ?? true;
-    },
-    async encryptString(credential: string): Promise<Buffer> {
-      const ciphertext = Buffer.from(`encrypted-${++sequence}`);
+    }),
+    encryptString: vi.fn(async (credential: string): Promise<Buffer> => {
+      const ciphertext = encryptedCredentials.shift() ?? Buffer.from(`encrypted-${++sequence}`);
       credentials.set(ciphertext.toString("hex"), credential);
       return ciphertext;
-    },
-    async decryptString(ciphertext: Buffer): Promise<string> {
+    }),
+    decryptString: vi.fn(async (ciphertext: Buffer): Promise<string> => {
       const credential = credentials.get(ciphertext.toString("hex"));
       if (!credential) throw new Error("cannot decrypt never-disclose");
       return credential;
+    })
+  };
+}
+
+function createFailingFileOperations(
+  failurePoint: "write" | "rename"
+): ProviderCredentialFileOperations {
+  return {
+    async writeFile(filePath, data, options): Promise<void> {
+      if (failurePoint === "write") throw new Error("temporary write failed");
+      await fsPromises.writeFile(filePath, data, options);
+    },
+    async rename(oldPath, newPath): Promise<void> {
+      if (failurePoint === "rename") throw new Error("rename failed");
+      await fsPromises.rename(oldPath, newPath);
+    },
+    async unlink(filePath): Promise<void> {
+      await fsPromises.unlink(filePath);
     }
   };
 }

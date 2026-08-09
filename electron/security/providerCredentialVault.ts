@@ -11,18 +11,27 @@ export interface SafeStoragePort {
   decryptString(ciphertext: Buffer): Promise<string>;
 }
 
+export interface ProviderCredentialFileOperations {
+  writeFile(filePath: fs.PathLike, data: Uint8Array, options: fs.WriteFileOptions): Promise<void>;
+  rename(oldPath: fs.PathLike, newPath: fs.PathLike): Promise<void>;
+  unlink(filePath: fs.PathLike): Promise<void>;
+}
+
 export interface ProviderCredentialVaultOptions {
   appDataDir: string;
   safeStorage: SafeStoragePort;
+  fileOperations?: ProviderCredentialFileOperations;
 }
 
 export class ProviderCredentialVault {
   private readonly appDataDir: string;
   private readonly safeStorage: SafeStoragePort;
+  private readonly fileOperations: ProviderCredentialFileOperations;
 
   constructor(options: ProviderCredentialVaultOptions) {
     this.appDataDir = options.appDataDir;
     this.safeStorage = options.safeStorage;
+    this.fileOperations = options.fileOperations ?? fsPromises;
   }
 
   has(providerId: string): boolean {
@@ -50,12 +59,12 @@ export class ProviderCredentialVault {
         credentialsDir,
         `.provider-${providerId}.${randomUUID()}.tmp`
       );
-      await fsPromises.writeFile(temporaryPath, encryptedSecret, { flag: "wx", mode: 0o600 });
-      await fsPromises.rename(temporaryPath, credentialPath);
+      await this.fileOperations.writeFile(temporaryPath, encryptedSecret, { flag: "wx", mode: 0o600 });
+      await this.fileOperations.rename(temporaryPath, credentialPath);
       temporaryPath = null;
       await fsPromises.chmod(credentialPath, 0o600);
     } catch {
-      if (temporaryPath) await fsPromises.unlink(temporaryPath).catch(() => undefined);
+      if (temporaryPath) await this.fileOperations.unlink(temporaryPath).catch(() => undefined);
       throw new Error("Unable to persist provider credential");
     }
   }
