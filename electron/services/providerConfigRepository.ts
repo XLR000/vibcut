@@ -113,6 +113,7 @@ export class ProviderConfigRepository {
     if (!providerConfigNeedsReconciliation(row, summary)) return summary;
 
     this.database.db.update(providerConfigs).set({
+      providerPreset: summary.preset,
       baseUrl: summary.baseUrl,
       authStatus: summary.authStatus,
       lastError: summary.lastError,

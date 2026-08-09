@@ -1,12 +1,14 @@
 import type { ProviderConfigRow } from "../db/schema";
 import {
   DEFAULT_PROVIDER_PRESET,
+  isProviderPresetForType,
   type ProviderConfigSummary,
   type ProviderType
 } from "../../src/shared/providers/types";
 import { normalizeResponsesBaseUrl } from "./providers/responsesClient";
 
 export const INVALID_PROVIDER_ENDPOINT_ERROR = "Provider endpoint invalid";
+export const INVALID_PROVIDER_PRESET_ERROR = "Provider preset invalid";
 
 export const PROVIDER_LABELS: Record<ProviderType, string> = {
   Codex: "Codex",
@@ -41,6 +43,17 @@ export function reconcileProviderConfig(
   let authStatus = row.authStatus;
   let lastError = row.lastError;
   let isDefault = row.isDefault;
+  const storedPreset = row.providerPreset ?? DEFAULT_PROVIDER_PRESET[row.providerType];
+  const presetInvalid = !isProviderPresetForType(row.providerType, storedPreset);
+  const providerPreset = presetInvalid
+    ? DEFAULT_PROVIDER_PRESET[row.providerType]
+    : storedPreset;
+
+  if (presetInvalid) {
+    authStatus = "error";
+    lastError = INVALID_PROVIDER_PRESET_ERROR;
+    isDefault = 0;
+  }
 
   if (row.providerType === "ThirdPartyAPI") {
     try {
@@ -49,10 +62,10 @@ export function reconcileProviderConfig(
       baseUrl = null;
     }
 
-    if (baseUrl === null) {
+    if (baseUrl === null && !presetInvalid) {
       authStatus = "error";
       lastError = INVALID_PROVIDER_ENDPOINT_ERROR;
-    } else if (!credentialConfigured) {
+    } else if (!credentialConfigured && !presetInvalid) {
       authStatus = "not_configured";
       lastError = null;
     }
@@ -62,6 +75,7 @@ export function reconcileProviderConfig(
 
   return toProviderConfigSummary({
     ...row,
+    providerPreset,
     baseUrl,
     authStatus,
     lastError,
@@ -75,6 +89,7 @@ export function providerConfigNeedsReconciliation(
   summary: ProviderConfigSummary
 ): boolean {
   return row.baseUrl !== summary.baseUrl
+    || (row.providerPreset ?? DEFAULT_PROVIDER_PRESET[row.providerType]) !== summary.preset
     || row.authStatus !== summary.authStatus
     || row.lastError !== summary.lastError
     || row.credentialConfigured !== Number(summary.credentialConfigured)
@@ -82,6 +97,10 @@ export function providerConfigNeedsReconciliation(
 }
 
 export function toProviderConfigSummary(row: ProviderConfigRow): ProviderConfigSummary {
+  const storedPreset = row.providerPreset ?? DEFAULT_PROVIDER_PRESET[row.providerType];
+  const preset = isProviderPresetForType(row.providerType, storedPreset)
+    ? storedPreset
+    : DEFAULT_PROVIDER_PRESET[row.providerType];
   return {
     id: row.id,
     providerType: row.providerType,
@@ -89,7 +108,7 @@ export function toProviderConfigSummary(row: ProviderConfigRow): ProviderConfigS
     authStatus: row.authStatus,
     modelId: row.modelId,
     reasoningLevel: row.reasoningLevel,
-    preset: row.providerPreset ?? DEFAULT_PROVIDER_PRESET[row.providerType],
+    preset,
     baseUrl: row.baseUrl,
     lastError: row.lastError,
     credentialConfigured: row.credentialConfigured === 1,

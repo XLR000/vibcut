@@ -1,4 +1,7 @@
-import type { ProviderConfigSummary } from "../../../src/shared/providers/types";
+import {
+  isProviderPresetForType,
+  type ProviderConfigSummary
+} from "../../../src/shared/providers/types";
 import type { TranscriptSummary } from "../../../src/shared/transcripts/types";
 import {
   analyzeTalkingHead,
@@ -17,6 +20,7 @@ export class AgentRuntime {
   async analyze(input: {
     transcript: TranscriptSummary;
     instruction: string;
+    skillRules?: string;
     provider: ProviderConfigSummary | null;
     signal?: AbortSignal;
   }): Promise<AgentRuntimeResult> {
@@ -28,6 +32,9 @@ export class AgentRuntime {
     if (!input.provider || input.provider.authStatus !== "connected") {
       return { detections: localDetections, providerType: null };
     }
+    if (!isProviderPresetForType(input.provider.providerType, input.provider.preset)) {
+      throw new Error("Provider configuration is unavailable");
+    }
 
     const adapter = this.adapters.find(
       (candidate) => candidate.providerType === input.provider?.providerType
@@ -38,6 +45,7 @@ export class AgentRuntime {
     const detections = await adapter.analyze({
       transcript: input.transcript,
       instruction: input.instruction,
+      skillRules: input.skillRules ?? "",
       provider: input.provider,
       localDetections,
       signal: input.signal

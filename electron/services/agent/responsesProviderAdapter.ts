@@ -31,8 +31,6 @@ export class ResponsesProviderAdapter implements AgentProviderAdapter {
     if (!baseUrl || !modelId || !credentialConfigured) {
       throw new Error("Responses Agent 配置不可用");
     }
-    const prompt = buildModelAnalysisPrompt(input);
-
     let credential: string;
     let response: string;
     try {
@@ -40,10 +38,11 @@ export class ResponsesProviderAdapter implements AgentProviderAdapter {
       if (!resolvedCredential) throw new Error("Missing provider credential");
       credential = resolvedCredential;
       assertAgentNotAborted(input.signal);
+      const prompt = buildModelAnalysisPrompt(input, [credential]);
       response = await this.responsesClient.create(responsesRequest(
         baseUrl,
         modelId,
-        redactText(prompt, credential),
+        prompt,
         reasoningLevel,
         credential
       ), input.signal);

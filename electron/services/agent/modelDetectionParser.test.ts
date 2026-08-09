@@ -4,7 +4,7 @@ import type { TalkingHeadDetection } from "../skills/builtinTalkingHeadSkill";
 import { mergeModelDetections, parseModelDetections } from "./modelDetectionParser";
 
 describe("parseModelDetections", () => {
-  it("extracts fenced JSON into unselected medium-risk detections", () => {
+  it("raises semantic phrase removal to high risk", () => {
     const result = parseModelDetections(`模型建议：\n\`\`\`json
       {"detections":[{"startMs":1200,"endMs":2400,"action":"remove_phrase","reason":"重复解释上一句","riskLevel":"medium"}]}
     \`\`\``, transcript());
@@ -16,7 +16,7 @@ describe("parseModelDetections", () => {
       text: "第一段内容",
       action: "remove_phrase",
       reason: "重复解释上一句",
-      riskLevel: "medium",
+      riskLevel: "high",
       selected: false,
       metadata: { source: "model" }
     })]);
@@ -34,7 +34,7 @@ describe("parseModelDetections", () => {
     }), transcript());
 
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ action: "remove_filler", riskLevel: "low", selected: true });
+    expect(result[0]).toMatchObject({ action: "remove_filler", riskLevel: "high", selected: false });
   });
 
   it("rejects top-level fields outside the model response contract", () => {
@@ -90,6 +90,93 @@ describe("parseModelDetections", () => {
       text: "2026 年有 3 个重点",
       riskLevel: "high",
       selected: false
+    })]);
+  });
+
+  it("raises named-entity and factual semantic removal to high risk", () => {
+    const result = parseModelDetections(JSON.stringify({
+      detections: [{
+        startMs: 1_000,
+        endMs: 2_500,
+        action: "remove_phrase",
+        reason: "可以更短",
+        riskLevel: "low"
+      }]
+    }), transcriptWithText("OpenAI CEO Sam Altman 宣布新政策"));
+
+    expect(result).toEqual([expect.objectContaining({
+      text: "OpenAI CEO Sam Altman 宣布新政策",
+      riskLevel: "high",
+      selected: false
+    })]);
+  });
+
+  it("raises factual content mislabeled as a medium-risk filler to high", () => {
+    const result = parseModelDetections(JSON.stringify({
+      detections: [{
+        startMs: 1_000,
+        endMs: 2_500,
+        action: "remove_filler",
+        reason: "模型误标",
+        riskLevel: "medium"
+      }]
+    }), transcriptWithText("OpenAI CEO Sam Altman 宣布新政策"));
+
+    expect(result).toEqual([expect.objectContaining({
+      riskLevel: "high",
+      selected: false
+    })]);
+  });
+
+  it("raises named-entity content mislabeled as a low-risk pause to high", () => {
+    const result = parseModelDetections(JSON.stringify({
+      detections: [{
+        startMs: 1_000,
+        endMs: 2_500,
+        action: "remove_pause",
+        reason: "停顿",
+        riskLevel: "low"
+      }]
+    }), transcriptWithText("OpenAI CEO Sam Altman 宣布新政策"));
+
+    expect(result).toEqual([expect.objectContaining({
+      riskLevel: "high",
+      selected: false
+    })]);
+  });
+
+  it("keeps explicit silence text at low risk", () => {
+    const result = parseModelDetections(JSON.stringify({
+      detections: [{
+        startMs: 1_000,
+        endMs: 2_500,
+        action: "remove_pause",
+        reason: "明确停顿",
+        riskLevel: "low"
+      }]
+    }), transcriptWithText("停顿"));
+
+    expect(result).toEqual([expect.objectContaining({
+      riskLevel: "low",
+      selected: true
+    })]);
+  });
+
+  it.each(["嗯", "呃", "那个"])("keeps explicit filler %s at low risk", (text) => {
+    const result = parseModelDetections(JSON.stringify({
+      detections: [{
+        startMs: 1_000,
+        endMs: 2_500,
+        action: "remove_filler",
+        reason: "明确语气词",
+        riskLevel: "low"
+      }]
+    }), transcriptWithText(text));
+
+    expect(result).toEqual([expect.objectContaining({
+      text,
+      riskLevel: "low",
+      selected: true
     })]);
   });
 
@@ -172,6 +259,14 @@ function transcript(): TranscriptSummary {
         position: 1
       }
     ]
+  };
+}
+
+function transcriptWithText(text: string): TranscriptSummary {
+  const value = transcript();
+  return {
+    ...value,
+    segments: [{ ...value.segments[0], text }]
   };
 }
 

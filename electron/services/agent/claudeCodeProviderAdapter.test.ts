@@ -17,6 +17,37 @@ afterEach(() => {
 });
 
 describe("ClaudeCodeProviderAdapter", () => {
+  it("sanitizes every outbound text field and redacts runner failures", async () => {
+    const values = sensitiveValues();
+    let capturedPrompt = "";
+    const runCommand = vi.fn<ProviderCommandRunner>(async (command) => {
+      capturedPrompt = command.stdin ?? "";
+      throw new Error(JSON.stringify(values));
+    });
+    const adapter = new ClaudeCodeProviderAdapter({ runCommand, createTemporaryDirectory });
+
+    const error = await adapter.analyze(input({
+      instruction: `删冗余 ${values.fileUrl} ${values.assignment}`,
+      skillRules: `规则 ${values.uncPath} ${values.authorization}`,
+      transcript: transcript(`嗯 ${values.linuxPath} ${values.commonCredential}`)
+    })).catch((reason: unknown) => reason);
+
+    expect(JSON.parse(capturedPrompt)).toMatchObject({
+      input: {
+        instruction: "删冗余 [redacted] [redacted]",
+        skillRules: "规则 [redacted] [redacted]",
+        transcript: [
+          expect.objectContaining({ text: "嗯 [redacted] [redacted]" }),
+          expect.objectContaining({ text: "这是第二句" })
+        ]
+      }
+    });
+    for (const value of Object.values(values)) {
+      expect(capturedPrompt).not.toContain(value);
+      expect(JSON.stringify(error)).not.toContain(value);
+    }
+  });
+
   it("uses one-turn plan mode and parses the CLI result field", async () => {
     let capturedPrompt = "";
     const runCommand = vi.fn<ProviderCommandRunner>(async (command) => {
@@ -110,6 +141,7 @@ function input(overrides: Partial<AgentProviderInput> = {}): AgentProviderInput 
   return {
     transcript: transcript(),
     instruction: "删除无意义表达",
+    skillRules: "",
     provider: provider(),
     localDetections: [{
       kind: "pause",
@@ -127,7 +159,7 @@ function input(overrides: Partial<AgentProviderInput> = {}): AgentProviderInput 
   };
 }
 
-function transcript(): TranscriptSummary {
+function transcript(firstText = "嗯，2026 年先说结论"): TranscriptSummary {
   return {
     id: "transcript-private",
     projectId: "project-private-path",
@@ -138,9 +170,23 @@ function transcript(): TranscriptSummary {
     createdAt: 1,
     updatedAt: 1,
     segments: [
-      segment("segment-1", 800, 1_600, "嗯，2026 年先说结论", 0),
+      segment("segment-1", 800, 1_600, firstText, 0),
       segment("segment-2", 1_600, 2_500, "这是第二句", 1)
     ]
+  };
+}
+
+function sensitiveValues() {
+  const privateValue = ["claude", "review", "credential", "sentinel"].join("-");
+  const commonCredential = ["sk", "claude", "review", "sentinel"].join("-");
+  return {
+    linuxPath: "/workspace/claude/private.txt",
+    fileUrl: "file:///Users/reviewer/claude.txt",
+    uncPath: "\\\\server\\claude\\secret.txt",
+    assignment: ["to", "ken=", commonCredential].join(""),
+    authorization: ["Authorization: Bearer ", privateValue].join(""),
+    commonCredential,
+    privateValue
   };
 }
 

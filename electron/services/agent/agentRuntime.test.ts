@@ -79,6 +79,22 @@ describe("AgentRuntime", () => {
       localDetections: expect.any(Array)
     }));
   });
+
+  it("fails closed on a mismatched provider preset without invoking the adapter", async () => {
+    const analyze = vi.fn().mockResolvedValue([]);
+    const runtime = new AgentRuntime([{ providerType: "Codex", analyze }]);
+    const mismatched = {
+      ...provider("Codex"),
+      preset: "claude-code-cli"
+    } as ProviderConfigSummary;
+
+    await expect(runtime.analyze({
+      transcript,
+      instruction: "分析",
+      provider: mismatched
+    })).rejects.toThrow("Provider configuration is unavailable");
+    expect(analyze).not.toHaveBeenCalled();
+  });
 });
 
 function provider(providerType: ProviderConfigSummary["providerType"]): ProviderConfigSummary {

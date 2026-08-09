@@ -17,6 +17,37 @@ afterEach(() => {
 });
 
 describe("CodexProviderAdapter", () => {
+  it("sanitizes every outbound text field and redacts runner failures", async () => {
+    const values = sensitiveValues();
+    let capturedPrompt = "";
+    const runCommand = vi.fn<ProviderCommandRunner>(async (command) => {
+      capturedPrompt = command.stdin ?? "";
+      throw new Error(JSON.stringify(values));
+    });
+    const adapter = new CodexProviderAdapter({ runCommand, createTemporaryDirectory });
+
+    const error = await adapter.analyze(input({
+      instruction: `压紧 ${values.posixPath} ${values.assignment}`,
+      skillRules: `保留事实 ${values.windowsPath} ${values.authorization}`,
+      transcript: transcript(`第一句 ${values.linuxPath} ${values.commonCredential}`)
+    })).catch((reason: unknown) => reason);
+
+    expect(JSON.parse(capturedPrompt)).toMatchObject({
+      input: {
+        instruction: "压紧 [redacted] [redacted]",
+        skillRules: "保留事实 [redacted] [redacted]",
+        transcript: [
+          expect.objectContaining({ text: "第一句 [redacted] [redacted]" }),
+          expect.objectContaining({ text: "第二句" })
+        ]
+      }
+    });
+    for (const value of Object.values(values)) {
+      expect(capturedPrompt).not.toContain(value);
+      expect(JSON.stringify(error)).not.toContain(value);
+    }
+  });
+
   it("runs structured analysis in an isolated read-only ephemeral session", async () => {
     let capturedPrompt = "";
     let capturedSchema: unknown;
@@ -88,8 +119,7 @@ describe("CodexProviderAdapter", () => {
       "/Users/private/project/video.mp4",
       "transcript-1",
       "project-1",
-      "media-1",
-      "api-key-sentinel"
+      "media-1"
     ]) {
       expect(capturedPrompt).not.toContain(privateValue);
     }
@@ -97,7 +127,7 @@ describe("CodexProviderAdapter", () => {
       expect.objectContaining({
         action: "remove_phrase",
         reason: "重复解释",
-        riskLevel: "medium",
+        riskLevel: "high",
         selected: false,
         metadata: { source: "model" }
       }),
@@ -127,6 +157,7 @@ function input(overrides: Partial<AgentProviderInput> = {}): AgentProviderInput 
   return {
     transcript: transcript(),
     instruction: "压紧节奏\n\n以下是本次选用的 Skill 规则：\n保留事实数字",
+    skillRules: "",
     provider: provider(),
     localDetections: [{
       kind: "pause",
@@ -144,7 +175,7 @@ function input(overrides: Partial<AgentProviderInput> = {}): AgentProviderInput 
   };
 }
 
-function transcript(): TranscriptSummary {
+function transcript(firstText = "第一句"): TranscriptSummary {
   return {
     id: "transcript-1",
     projectId: "project-1",
@@ -155,9 +186,23 @@ function transcript(): TranscriptSummary {
     createdAt: 1,
     updatedAt: 1,
     segments: [
-      segment("segment-1", 1_000, 2_000, "第一句", 0),
+      segment("segment-1", 1_000, 2_000, firstText, 0),
       segment("segment-2", 2_000, 3_000, "第二句", 1)
     ]
+  };
+}
+
+function sensitiveValues() {
+  const privateValue = ["codex", "review", "credential", "sentinel"].join("-");
+  const commonCredential = ["sk", "codex", "review", "sentinel"].join("-");
+  return {
+    posixPath: "/Users/reviewer/codex/private.mov",
+    linuxPath: "/home/reviewer/codex/transcript.txt",
+    windowsPath: "C:\\Users\\reviewer\\codex.txt",
+    assignment: ["se", "cret=", commonCredential].join(""),
+    authorization: ["Authorization: Bearer ", privateValue].join(""),
+    commonCredential,
+    privateValue
   };
 }
 

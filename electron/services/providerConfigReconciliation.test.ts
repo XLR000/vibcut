@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProviderConfigRow } from "../db/schema";
 import {
   INVALID_PROVIDER_ENDPOINT_ERROR,
+  INVALID_PROVIDER_PRESET_ERROR,
   reconcileProviderConfig
 } from "./providerConfigReconciliation";
 
@@ -34,6 +35,20 @@ describe("reconcileProviderConfig", () => {
       baseUrl: null,
       authStatus: "unavailable"
     }), false)).toMatchObject({ authStatus: "unavailable", isDefault: false });
+  });
+
+  it("normalizes a mismatched persisted preset to error and revokes its default", () => {
+    expect(reconcileProviderConfig(providerRow({
+      providerType: "Codex",
+      providerPreset: "claude-code-cli",
+      baseUrl: null
+    }), false)).toMatchObject({
+      providerType: "Codex",
+      preset: "codex-cli",
+      authStatus: "error",
+      lastError: INVALID_PROVIDER_PRESET_ERROR,
+      isDefault: false
+    });
   });
 });
 

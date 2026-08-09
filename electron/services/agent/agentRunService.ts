@@ -166,7 +166,8 @@ export class AgentRunService {
       const skillContent = this.options.skillPermissions?.getContent(run.id) ?? "";
       const result = await this.options.runtime.analyze({
         transcript,
-        instruction: skillContent ? `${run.instruction}\n\n以下是本次选用的 Skill 规则：\n${skillContent}` : run.instruction,
+        instruction: run.instruction,
+        skillRules: skillContent,
         provider: this.options.providerConfigService.getDefaultProvider(),
         signal: controller.signal
       });

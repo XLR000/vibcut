@@ -17,6 +17,8 @@ import { SuggestionService } from "../suggestionService";
 import { TranscriptService } from "../transcriptService";
 import { AgentRuntime } from "./agentRuntime";
 import { AgentRunService } from "./agentRunService";
+import { CodexProviderAdapter } from "./codexProviderAdapter";
+import type { ProviderCommandRunner } from "../providers/providerCommandRunner";
 import { SkillPackageService } from "../skills/skillPackageService";
 import { SkillPermissionService } from "../skills/skillPermissionService";
 import { SkillSelector } from "../skills/skillSelector";
@@ -116,7 +118,8 @@ describe("AgentRunService", () => {
     expect(state.run?.skillName).toBe("短视频重组");
     expect(state.run?.steps.find((step) => step.key === "skill")?.message).toContain("按用户指定");
     expect(analyze).toHaveBeenCalledWith(expect.objectContaining({
-      instruction: expect.stringContaining("保留核心观点")
+      instruction: "重组这条视频",
+      skillRules: expect.stringContaining("保留核心观点")
     }));
     expect(skills.permissions.getForRun(state.run!.id)).toEqual(expect.objectContaining({
       triggerType: "explicit",
@@ -195,13 +198,11 @@ describe("AgentRunService", () => {
     expect(analyze).not.toHaveBeenCalled();
   });
 
-  it("keeps previous suggestions when a connected provider fails", async () => {
-    const service = createService(new AgentRuntime([{
-      providerType: "Codex",
-      analyze: async () => {
-        throw new Error("Codex Agent 分析失败");
-      }
-    }]));
+  it("keeps previous suggestions when outbound context sanitization fails closed", async () => {
+    const runCommand = vi.fn<ProviderCommandRunner>();
+    const service = createService(new AgentRuntime([
+      new CodexProviderAdapter({ runCommand })
+    ]));
     service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "去停顿" });
     await vi.waitFor(() => expect(service.getState({
       projectId: "project-1",
@@ -223,7 +224,12 @@ describe("AgentRunService", () => {
       updatedAt: 1
     }).run();
 
-    service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "再分析" });
+    const privateValue = ["agent", "run", "private", "sentinel"].join("-");
+    service.start({
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      instruction: `再分析\u0001${privateValue}`
+    });
     await vi.waitFor(() => expect(service.getState({
       projectId: "project-1",
       mediaAssetId: "video-1"
@@ -231,7 +237,9 @@ describe("AgentRunService", () => {
 
     const failed = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
     expect(failed.run?.errorMessage).toContain("Codex Agent 分析失败");
+    expect(JSON.stringify({ errorMessage: failed.run?.errorMessage })).not.toContain(privateValue);
     expect(failed.suggestions).toEqual(previousSuggestions);
+    expect(runCommand).not.toHaveBeenCalled();
     expect(service.ensureDefault({
       projectId: "project-1",
       mediaAssetId: "video-1"

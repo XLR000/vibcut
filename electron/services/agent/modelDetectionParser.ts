@@ -28,6 +28,8 @@ const ACTION_KIND: Record<SuggestionAction, AnalysisKind> = {
 
 const RISK_RANK: Record<SuggestionRiskLevel, number> = { low: 0, medium: 1, high: 2 };
 const FACTUAL_NUMBER = /\d|[零一二三四五六七八九十百千万亿]+(?:个|年|次|项|天|月|小时|分钟|秒|人|元|条|位|种|份|家|款|点)/u;
+const EXPLICIT_FILLER = /^(?:嗯|呃|额|那个|啊|唔|em|um|uh)+$/iu;
+const EXPLICIT_SILENCE = /^(?:停顿|静音|无声|silence|pause)$/iu;
 
 export function parseModelDetections(
   text: string,
@@ -62,7 +64,7 @@ export function parseModelDetections(
       .map((segment) => segment.text.trim())
       .filter(Boolean)
       .join(" ") || "模型建议剪辑区间";
-    const riskLevel = FACTUAL_NUMBER.test(detectionText) ? "high" : detection.riskLevel;
+    const riskLevel = enforceRiskFloor(detection, detectionText);
 
     return [{
       kind: ACTION_KIND[detection.action],
@@ -77,6 +79,27 @@ export function parseModelDetections(
       selected: riskLevel === "low"
     } satisfies TalkingHeadDetection];
   });
+}
+
+function enforceRiskFloor(
+  detection: z.infer<typeof modelDetectionSchema>,
+  detectionText: string
+): SuggestionRiskLevel {
+  if (FACTUAL_NUMBER.test(detectionText)) return "high";
+  if (detection.action === "remove_phrase" || detection.action === "remove_repetition") {
+    return "high";
+  }
+  if (detection.action === "remove_filler" && EXPLICIT_FILLER.test(normalizeForRisk(detectionText))) {
+    return detection.riskLevel;
+  }
+  if (detection.action === "remove_pause" && EXPLICIT_SILENCE.test(normalizeForRisk(detectionText))) {
+    return detection.riskLevel;
+  }
+  return "high";
+}
+
+function normalizeForRisk(value: string): string {
+  return value.replace(/[\s\p{P}\p{S}]/gu, "");
 }
 
 export function mergeModelDetections(

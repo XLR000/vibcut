@@ -7,6 +7,42 @@ import { ResponsesProviderAdapter } from "./responsesProviderAdapter";
 import type { AgentProviderInput } from "./providerAdapters";
 
 describe("ResponsesProviderAdapter", () => {
+  it("sanitizes every outbound text field and redacts client failures", async () => {
+    const values = sensitiveValues();
+    let capturedPrompt = "";
+    const responsesClient: Pick<ResponsesClient, "create"> = {
+      create: vi.fn(async (request) => {
+        capturedPrompt = request.input;
+        throw new Error(JSON.stringify(values));
+      })
+    };
+    const adapter = new ResponsesProviderAdapter({
+      responsesClient,
+      resolveCredential: async () => values.vaultCredential
+    });
+
+    const error = await adapter.analyze(input({
+      instruction: `保留重点 ${values.posixPath} ${values.assignment}`,
+      skillRules: `规则 ${values.windowsPath} ${values.authorization}`,
+      transcript: transcript(`字幕 ${values.fileUrl} ${values.commonCredential}`)
+    })).catch((reason: unknown) => reason);
+
+    expect(JSON.parse(capturedPrompt)).toMatchObject({
+      input: {
+        instruction: "保留重点 [redacted] [redacted]",
+        skillRules: "规则 [redacted] [redacted]",
+        transcript: [
+          expect.objectContaining({ text: "字幕 [redacted] [redacted]" }),
+          expect.objectContaining({ text: "第二句重复" })
+        ]
+      }
+    });
+    for (const value of Object.values(values)) {
+      expect(capturedPrompt).not.toContain(value);
+      expect(JSON.stringify(error)).not.toContain(value);
+    }
+  });
+
   it("resolves the credential immediately before a strict Responses request", async () => {
     const credential = testCredential("responses");
     const events: string[] = [];
@@ -115,13 +151,14 @@ function input(overrides: Partial<AgentProviderInput> = {}): AgentProviderInput 
   return {
     transcript: transcript(),
     instruction: "保留重点，删除重复",
+    skillRules: "",
     provider: provider(),
     localDetections: [localDetection()],
     ...overrides
   };
 }
 
-function transcript(): TranscriptSummary {
+function transcript(firstText = "第一句重点"): TranscriptSummary {
   return {
     id: "transcript-private",
     projectId: "project-private",
@@ -132,7 +169,7 @@ function transcript(): TranscriptSummary {
     createdAt: 1,
     updatedAt: 1,
     segments: [
-      segment("segment-1", 900, 1_600, "第一句重点", 0),
+      segment("segment-1", 900, 1_600, firstText, 0),
       segment("segment-2", 1_600, 2_400, "第二句重复", 1)
     ]
   };
@@ -185,4 +222,18 @@ function localDetection(): TalkingHeadDetection {
 
 function testCredential(prefix: string): string {
   return [prefix, "credential", "sentinel"].join("-");
+}
+
+function sensitiveValues() {
+  const vaultCredential = ["responses", "vault", "review", "sentinel"].join("-");
+  const commonCredential = ["sk", "responses", "review", "sentinel"].join("-");
+  return {
+    posixPath: "/Users/reviewer/responses/private.mov",
+    fileUrl: "file:///home/reviewer/responses.txt",
+    windowsPath: "D:\\private\\responses.txt",
+    assignment: ["pass", "word=", commonCredential].join(""),
+    authorization: ["Authorization: Bearer ", vaultCredential].join(""),
+    commonCredential,
+    vaultCredential
+  };
 }
