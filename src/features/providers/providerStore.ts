@@ -20,6 +20,14 @@ interface ProviderState {
   clearCredential: (providerId: string) => Promise<ProviderConfigSummary | null>;
 }
 
+const PROVIDER_ERROR_MESSAGES = {
+  load: "Provider 列表加载失败，请重试",
+  refresh: "Provider 状态检测失败，请重试",
+  configure: "Provider 配置失败，请检查设置后重试",
+  test: "Provider 连接测试失败，请重试",
+  clear: "凭证清除失败，请重试"
+} as const;
+
 export const useProviderStore = create<ProviderState>((set, get) => ({
   providers: [],
   status: "idle",
@@ -32,8 +40,8 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
     set({ status: "loading", activeProviderId: null, errorMessage: null });
     try {
       set({ providers: await api.list(), status: "ready" });
-    } catch (error) {
-      setProviderError(set, getErrorMessage(error));
+    } catch {
+      setProviderError(set, PROVIDER_ERROR_MESSAGES.load);
     }
   },
 
@@ -43,8 +51,8 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
     set({ status: "refreshing", activeProviderId: null, errorMessage: null });
     try {
       set({ providers: await api.refreshStatuses(), status: "ready" });
-    } catch (error) {
-      setProviderError(set, getErrorMessage(error));
+    } catch {
+      setProviderError(set, PROVIDER_ERROR_MESSAGES.refresh);
     }
   },
 
@@ -60,30 +68,42 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
       });
       try {
         set({ providers: await api.list() });
-      } catch (error) {
-        setProviderError(set, getErrorMessage(error));
+      } catch {
+        setProviderError(set, PROVIDER_ERROR_MESSAGES.configure);
       }
       return result;
-    } catch (error) {
-      setProviderError(set, getErrorMessage(error));
+    } catch {
+      setProviderError(set, PROVIDER_ERROR_MESSAGES.configure);
       return null;
     }
   },
 
   async testProvider(providerId) {
-    return runProviderMutation(set, "testing", providerId, async () => {
-      const api = requireProviderApi();
-      const result = await api.testConnection(providerId);
-      return { result, providers: await api.list() };
-    });
+    return runProviderMutation(
+      set,
+      "testing",
+      providerId,
+      PROVIDER_ERROR_MESSAGES.test,
+      async () => {
+        const api = requireProviderApi();
+        const result = await api.testConnection(providerId);
+        return { result, providers: await api.list() };
+      }
+    );
   },
 
   async clearCredential(providerId) {
-    return runProviderMutation(set, "clearing", providerId, async () => {
-      const api = requireProviderApi();
-      const result = await api.clearCredential(providerId);
-      return { result, providers: await api.list() };
-    });
+    return runProviderMutation(
+      set,
+      "clearing",
+      providerId,
+      PROVIDER_ERROR_MESSAGES.clear,
+      async () => {
+        const api = requireProviderApi();
+        const result = await api.clearCredential(providerId);
+        return { result, providers: await api.list() };
+      }
+    );
   }
 }));
 
@@ -107,6 +127,7 @@ async function runProviderMutation(
   set: (partial: Partial<ProviderState>) => void,
   status: Extract<ProviderStatus, "saving" | "testing" | "clearing">,
   activeProviderId: string,
+  errorMessage: string,
   operation: () => Promise<{ result: ProviderConfigSummary; providers: ProviderConfigSummary[] }>
 ): Promise<ProviderConfigSummary | null> {
   try {
@@ -115,8 +136,8 @@ async function runProviderMutation(
     const { result, providers } = await operation();
     set({ providers, status: "ready", activeProviderId: null });
     return result;
-  } catch (error) {
-    setProviderError(set, getErrorMessage(error));
+  } catch {
+    setProviderError(set, errorMessage);
     return null;
   }
 }
@@ -139,8 +160,4 @@ function mergeProviderResult(
 
 function setProviderError(set: (partial: Partial<ProviderState>) => void, errorMessage: string) {
   set({ status: "error", activeProviderId: null, errorMessage });
-}
-
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Provider 操作失败";
 }

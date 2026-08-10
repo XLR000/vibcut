@@ -7,6 +7,10 @@ import { ProviderSetupPanel } from "./ProviderSetupPanel";
 import { ProviderStatusCard } from "./ProviderStatusCard";
 import { useProviderStore } from "./providerStore";
 
+const RAW_PROVIDER_ERROR =
+  "SYNTHETIC_SECRET_SENTINEL https://private.example/v1 Authorization: Bearer synthetic";
+const CONFIGURE_ERROR = "Provider 配置失败，请检查设置后重试";
+
 beforeEach(() => {
   useProviderStore.setState({ providers: [], status: "idle", errorMessage: null });
   useProjectStore.setState({ currentProject: null, status: "idle", errorMessage: null });
@@ -95,7 +99,7 @@ describe("Provider setup", () => {
     expect(screen.queryByText("secret-key")).not.toBeInTheDocument();
   });
 
-  it("clears the API Key after main-process save even when the list refresh fails", async () => {
+  it("clears the API Key and redacts a list refresh error after saving", async () => {
     const saved = createProvider({
       id: "qwen-1",
       providerType: "ThirdPartyAPI",
@@ -109,7 +113,7 @@ describe("Provider setup", () => {
     window.vibcut!.providers.configure = vi.fn().mockResolvedValue(saved);
     window.vibcut!.providers.list = vi.fn()
       .mockResolvedValueOnce([])
-      .mockRejectedValue(new Error("状态刷新失败"));
+      .mockRejectedValue(new Error(RAW_PROVIDER_ERROR));
     render(<ProviderSetupPanel />);
     const qwen = await screen.findByRole("group", { name: "通义千问配置" });
     const credential = within(qwen).getByLabelText("API Key");
@@ -122,13 +126,13 @@ describe("Provider setup", () => {
     fireEvent.click(within(qwen).getByRole("button", { name: "保存并测试" }));
 
     await waitFor(() => expect(credential).toHaveValue(""));
-    expect(screen.getByRole("alert")).toHaveTextContent("状态刷新失败");
+    expectSanitizedAlert(CONFIGURE_ERROR);
     expect(screen.queryByDisplayValue("secret-key")).not.toBeInTheDocument();
   });
 
-  it("clears the API Key and shows the fixed error when configure rejects", async () => {
+  it("clears the API Key and redacts the error when configure rejects", async () => {
     window.vibcut!.providers.configure = vi.fn().mockRejectedValue(
-      new Error("Provider 连接失败")
+      new Error(RAW_PROVIDER_ERROR)
     );
     window.vibcut!.providers.list = vi.fn().mockResolvedValue([]);
     render(<ProviderSetupPanel />);
@@ -144,9 +148,8 @@ describe("Provider setup", () => {
     fireEvent.change(credential, { target: { value: "secret-key" } });
     fireEvent.click(within(qwen).getByRole("button", { name: "保存并测试" }));
 
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(
-      "Provider 连接失败"
-    ));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(CONFIGURE_ERROR));
+    expectSanitizedAlert(CONFIGURE_ERROR);
     expect(credential).toHaveValue("");
     expect(screen.queryByDisplayValue("secret-key")).not.toBeInTheDocument();
   });
@@ -222,6 +225,14 @@ describe("Provider setup", () => {
     await waitFor(() => expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Codex 已连接"));
   });
 });
+
+function expectSanitizedAlert(expectedMessage: string) {
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent(expectedMessage);
+  expect(alert).not.toHaveTextContent("SYNTHETIC_SECRET_SENTINEL");
+  expect(alert).not.toHaveTextContent("https://private.example/v1");
+  expect(alert).not.toHaveTextContent("Authorization");
+}
 
 function createProvider(overrides: Partial<ProviderConfigSummary>): ProviderConfigSummary {
   const providerType = overrides.providerType ?? "Codex";
