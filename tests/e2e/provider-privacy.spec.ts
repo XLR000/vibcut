@@ -15,6 +15,19 @@ test("persists a real Responses provider while enforcing the project cloud gate"
   testInfo
 ) => {
   let page = vibcut.page;
+  const firstRunGuidance = page.getByLabel("Provider 状态");
+  await expect(firstRunGuidance).toContainText("Codex");
+  await expect(firstRunGuidance).toContainText("Claude Code");
+  await expect(firstRunGuidance).toContainText("通义千问");
+  await expect(firstRunGuidance).toContainText("自定义 Responses");
+  await expect(page.getByRole("region", { name: "设置面板" })).toHaveCount(0);
+  await firstRunGuidance.getByRole("button", { name: "配置 Provider" }).click();
+  const firstRunSettings = page.getByRole("region", { name: "Provider 设置" });
+  await expect(firstRunSettings.getByRole("heading", { name: "Codex", exact: true })).toBeVisible();
+  await expect(firstRunSettings.getByRole("heading", { name: "Claude Code", exact: true })).toBeVisible();
+  await expect(firstRunSettings.getByRole("heading", { name: "通义千问", exact: true })).toBeVisible();
+  await expect(firstRunSettings.getByRole("heading", { name: "自定义 Responses", exact: true })).toBeVisible();
+  await page.getByTitle("Agent").click();
   await page.getByRole("button", { name: "新建本地项目" }).click();
   await expect(page.getByRole("heading", { name: "未命名项目" })).toBeVisible();
   await page.getByTitle("设置").click();
@@ -44,7 +57,9 @@ test("persists a real Responses provider while enforcing the project cloud gate"
   await page.getByRole("button", { name: "选择文件" }).click();
   await expect(page.getByText("2 个素材已复制到项目目录")).toBeVisible();
   await page.getByTitle("Agent").click();
-  await expect(page.getByText("将向 第三方 API 发送字幕文本，不发送视频。")).toBeVisible();
+  await expect(page.getByText(
+    "将发送字幕文本、时间戳、剪辑目标和 Skill 规则；不会发送视频或音频"
+  )).toBeVisible();
   await page.getByRole("button", { name: "生成建议" }).click();
   const cloudExecutionTree = page.getByRole("region", { name: "执行流" });
   await expect(cloudExecutionTree).toContainText(/识别到 \d+ 处可复核内容/);

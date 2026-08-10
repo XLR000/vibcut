@@ -296,9 +296,40 @@
 
 .status-pills span {
   border: 1px solid var(--color-line);
-  border-radius: 999px;
+  border-radius: 8px;
   padding: 6px 10px;
   background: var(--color-surface);
+}
+
+.provider-onboarding {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.provider-onboarding p {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  margin: 0;
+  color: var(--color-text-dim);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: right;
+}
+
+.provider-onboarding strong {
+  color: var(--color-text);
+  font-size: 12px;
+}
+
+.provider-onboarding .secondary-button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 9px;
+  font-size: 11px;
 }
 
 .preview-stage,

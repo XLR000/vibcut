@@ -32,7 +32,17 @@ describe("WorkbenchShell", () => {
     expect(screen.getByTitle("重置主体位置")).toBeDisabled();
     expect(screen.getByTitle("撤销")).toBeDisabled();
     expect(screen.getByRole("region", { name: "素材导入" })).toHaveTextContent("MP4 / MOV");
-    expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Agent Runtime 未连接");
+    const providerStatus = screen.getByLabelText("Provider 状态");
+    expect(providerStatus).toHaveTextContent("Codex");
+    expect(providerStatus).toHaveTextContent("Claude Code");
+    expect(providerStatus).toHaveTextContent("通义千问");
+    expect(providerStatus).toHaveTextContent("自定义 Responses");
+    expect(screen.queryByRole("region", { name: "设置面板" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新建本地项目" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "配置 Provider" }));
+    expect(screen.getByRole("region", { name: "设置面板" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Provider 设置" })).toHaveTextContent("Codex");
+    fireEvent.click(screen.getByTitle("Agent"));
     expect(screen.getByRole("region", { name: "画面比例" })).toHaveTextContent("9:16");
     expect(screen.getByRole("region", { name: "Agent 指令" })).toHaveTextContent(
       "口播粗剪"

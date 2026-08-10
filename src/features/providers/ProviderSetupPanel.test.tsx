@@ -216,7 +216,7 @@ describe("Provider setup", () => {
     window.vibcut!.providers.configure = vi.fn(() =>
       new Promise<ProviderConfigSummary>((resolve) => { resolveSave = resolve; })
     );
-    render(<><ProviderSetupPanel /><ProviderStatusCard /></>);
+    render(<><ProviderSetupPanel /><ProviderStatusCard onConfigure={vi.fn()} /></>);
 
     const setDefault = await screen.findByRole("button", { name: "设 Codex 为默认" });
     fireEvent.click(setDefault);

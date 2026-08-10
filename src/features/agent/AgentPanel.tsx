@@ -90,7 +90,7 @@ export function AgentPanel() {
       <div className="agent-command-row">
         <p>
           {activeProvider
-            ? `将向 ${activeProvider.displayName} 发送字幕文本，不发送视频。`
+            ? "将发送字幕文本、时间戳、剪辑目标和 Skill 规则；不会发送视频或音频"
             : "使用本地口播规则，不发送视频或字幕。"}
         </p>
         <button

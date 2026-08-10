@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentStateSnapshot } from "../../shared/agent/types";
 import type { VibCutApi } from "../../shared/ipc/types";
@@ -117,6 +117,17 @@ describe("AgentPanel", () => {
       instruction: "整理成节奏紧凑、能直接发布的口播视频"
     }));
     expect(screen.getByText("使用本地口播规则，不发送视频或字幕。")).toBeInTheDocument();
+
+    act(() => {
+      useProjectStore.setState((state) => ({
+        currentProject: state.currentProject
+          ? { ...state.currentProject, settings: { ...state.currentProject.settings, cloudAiEnabled: true } }
+          : null
+      }));
+    });
+    expect(screen.getByText(
+      "将发送字幕文本、时间戳、剪辑目标和 Skill 规则；不会发送视频或音频"
+    )).toBeInTheDocument();
   });
 
   it("shows a failed execution node and retries with the current instruction", async () => {

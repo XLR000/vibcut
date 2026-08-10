@@ -199,7 +199,10 @@ export function WorkbenchShell() {
             <p className="eyebrow">当前项目</p>
             <h2>{currentProject?.name ?? "未命名项目"}</h2>
           </div>
-          <ProviderStatusCard />
+          <ProviderStatusCard onConfigure={() => {
+            setSidePanel("settings");
+            setSidePanelCollapsed(false);
+          }} />
         </header>
 
         <WorkflowStatusBar onNavigate={handleWorkflowNavigate} />
