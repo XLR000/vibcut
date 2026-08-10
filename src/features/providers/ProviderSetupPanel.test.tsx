@@ -126,6 +126,31 @@ describe("Provider setup", () => {
     expect(screen.queryByDisplayValue("secret-key")).not.toBeInTheDocument();
   });
 
+  it("clears the API Key and shows the fixed error when configure rejects", async () => {
+    window.vibcut!.providers.configure = vi.fn().mockRejectedValue(
+      new Error("Provider 连接失败")
+    );
+    window.vibcut!.providers.list = vi.fn().mockResolvedValue([]);
+    render(<ProviderSetupPanel />);
+    const qwen = await screen.findByRole("group", { name: "通义千问配置" });
+    const credential = within(qwen).getByLabelText("API Key");
+
+    fireEvent.change(within(qwen).getByLabelText("Endpoint"), {
+      target: { value: "https://dashscope.aliyuncs.com/compatible-mode/v1" }
+    });
+    fireEvent.change(within(qwen).getByLabelText("模型 ID"), {
+      target: { value: "qwen-max" }
+    });
+    fireEvent.change(credential, { target: { value: "secret-key" } });
+    fireEvent.click(within(qwen).getByRole("button", { name: "保存并测试" }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(
+      "Provider 连接失败"
+    ));
+    expect(credential).toHaveValue("");
+    expect(screen.queryByDisplayValue("secret-key")).not.toBeInTheDocument();
+  });
+
   it("exposes test, default, and credential clearing controls for saved Responses", async () => {
     const qwen = createProvider({
       id: "qwen-1",

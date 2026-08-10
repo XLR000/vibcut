@@ -57,15 +57,18 @@ export function ResponsesProviderForm({
     setErrors(validation);
     if (Object.keys(validation).length > 0) return;
 
-    const result = await onConfigure({
-      providerType: "ThirdPartyAPI",
-      preset,
-      endpoint: endpoint.trim(),
-      modelId: modelId.trim(),
-      reasoningLevel,
-      ...(apiKey ? { apiKey } : {})
-    });
-    if (result) setApiKey("");
+    try {
+      await onConfigure({
+        providerType: "ThirdPartyAPI",
+        preset,
+        endpoint: endpoint.trim(),
+        modelId: modelId.trim(),
+        reasoningLevel,
+        ...(apiKey ? { apiKey } : {})
+      });
+    } finally {
+      setApiKey("");
+    }
   };
 
   const setDefault = async () => {
