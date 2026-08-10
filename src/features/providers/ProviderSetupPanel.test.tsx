@@ -14,25 +14,55 @@ const CONFIGURE_ERROR = "Provider 配置失败，请检查设置后重试";
 beforeEach(() => {
   useProviderStore.setState({ providers: [], status: "idle", errorMessage: null });
   useProjectStore.setState({ currentProject: null, status: "idle", errorMessage: null });
+  const list = vi.fn().mockResolvedValue([
+    createProvider({ providerType: "Codex", preset: "codex-cli" }),
+    createProvider({
+      providerType: "ClaudeCode",
+      preset: "claude-code-cli",
+      authStatus: "unavailable"
+    })
+  ]);
   window.vibcut = {
     providers: {
-      list: vi.fn().mockResolvedValue([
-        createProvider({ providerType: "Codex", preset: "codex-cli" }),
-        createProvider({
-          providerType: "ClaudeCode",
-          preset: "claude-code-cli",
-          authStatus: "unavailable"
-        })
-      ]),
+      list,
       configure: vi.fn(),
       testConnection: vi.fn(),
       clearCredential: vi.fn(),
-      refreshStatuses: vi.fn().mockResolvedValue([])
+      refreshStatuses: vi.fn(() => window.vibcut!.providers.list())
     }
   } as unknown as VibCutApi;
 });
 
 describe("Provider setup", () => {
+  it("detects truthful CLI statuses when the panel first opens", async () => {
+    window.vibcut!.providers.list = vi.fn().mockResolvedValue([
+      createProvider({ providerType: "Codex", preset: "codex-cli" }),
+      createProvider({ providerType: "ClaudeCode", preset: "claude-code-cli" })
+    ]);
+    window.vibcut!.providers.refreshStatuses = vi.fn().mockResolvedValue([
+      createProvider({
+        providerType: "Codex",
+        preset: "codex-cli",
+        authStatus: "connected"
+      }),
+      createProvider({
+        providerType: "ClaudeCode",
+        preset: "claude-code-cli",
+        authStatus: "unavailable"
+      })
+    ]);
+
+    render(<ProviderSetupPanel />);
+
+    await waitFor(() => expect(window.vibcut?.providers.refreshStatuses).toHaveBeenCalledOnce());
+    expect(screen.getByRole("heading", { name: "Codex" }).closest("article")).toHaveTextContent(
+      "本机 CLI 已连接"
+    );
+    expect(screen.getByRole("heading", { name: "Claude Code" }).closest("article")).toHaveTextContent(
+      "未安装，无法使用"
+    );
+  });
+
   it("shows all providers, truthful CLI availability, and privacy defaults", async () => {
     render(<ProviderSetupPanel />);
 

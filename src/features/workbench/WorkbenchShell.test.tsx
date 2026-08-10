@@ -20,7 +20,7 @@ describe("WorkbenchShell", () => {
     render(<WorkbenchShell />);
 
     await waitFor(() => expect(window.vibcut?.projects.listRecent).toHaveBeenCalled());
-    await waitFor(() => expect(window.vibcut?.providers.list).toHaveBeenCalled());
+    await waitFor(() => expect(window.vibcut?.providers.refreshStatuses).toHaveBeenCalled());
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
     expect(screen.getByTitle("Agent")).toBeEnabled();
     expect(screen.getByTitle("素材")).toBeEnabled();

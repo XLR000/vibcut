@@ -29,7 +29,7 @@ export function CliProviderCard({
     : { providerType: "ClaudeCode", preset: "claude-code-cli" };
 
   return (
-    <article className="provider-card provider-cli-card">
+    <article aria-label={`${label} 配置`} className="provider-card provider-cli-card">
       <header className="provider-card-heading">
         <span className="provider-title">
           <Terminal aria-hidden="true" size={16} />

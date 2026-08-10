@@ -12,8 +12,8 @@ export function ProviderSetupPanel() {
   const busy = !["idle", "ready", "error"].includes(store.status);
 
   useEffect(() => {
-    if (store.status === "idle") void store.loadProviders();
-  }, [store.loadProviders, store.status]);
+    if (store.status === "idle") void store.refreshProviders();
+  }, [store.refreshProviders, store.status]);
 
   const findPreset = (preset: ProviderPreset) =>
     store.providers.find((provider) => provider.preset === preset);

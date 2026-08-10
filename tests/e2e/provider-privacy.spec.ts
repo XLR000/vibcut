@@ -27,6 +27,10 @@ test("persists a real Responses provider while enforcing the project cloud gate"
   await expect(firstRunSettings.getByRole("heading", { name: "Claude Code", exact: true })).toBeVisible();
   await expect(firstRunSettings.getByRole("heading", { name: "通义千问", exact: true })).toBeVisible();
   await expect(firstRunSettings.getByRole("heading", { name: "自定义 Responses", exact: true })).toBeVisible();
+  const mainProcessCodexStatus = await getMainProcessCodexStatusText(vibcut.app);
+  await expect(firstRunSettings.getByRole("article", { name: "Codex 配置" })).toContainText(
+    mainProcessCodexStatus
+  );
   await page.getByTitle("Agent").click();
   await page.getByRole("button", { name: "新建本地项目" }).click();
   await expect(page.getByRole("heading", { name: "未命名项目" })).toBeVisible();
@@ -158,4 +162,18 @@ async function captureSettings(
 
 function assertNoExposure(exposed: boolean, surface: string): void {
   if (exposed) throw new Error(`${surface} contained the plaintext test credential`);
+}
+
+async function getMainProcessCodexStatusText(
+  app: import("@playwright/test").ElectronApplication
+): Promise<string> {
+  return app.evaluate(() => {
+    const { spawnSync } = process.getBuiltinModule("node:child_process");
+    const result = spawnSync("codex", ["login", "status"], { encoding: "utf8", timeout: 5_000 });
+    const unavailable = result.error && "code" in result.error && result.error.code === "ENOENT";
+    if (unavailable) return "未安装，无法使用";
+    return result.status === 0
+      ? "本机 CLI 已连接"
+      : "未登录，请在 Codex CLI 完成登录";
+  });
 }
