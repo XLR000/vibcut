@@ -82,6 +82,25 @@ describe("AgentPanel", () => {
     expect(screen.getByLabelText("剪辑目标")).toHaveAttribute("maxlength", "1000");
   });
 
+  it("discloses cloud data intent without a connected Provider", async () => {
+    const getState = vi.fn().mockResolvedValue(snapshot(null));
+    setAgentApi(getState, vi.fn());
+    const project = useProjectStore.getState().currentProject;
+    useProjectStore.setState({
+      currentProject: project
+        ? { ...project, settings: { ...project.settings, cloudAiEnabled: true } }
+        : null
+    });
+
+    render(<AgentPanel />);
+    await waitFor(() => expect(getState).toHaveBeenCalled());
+
+    expect(screen.getByText(
+      "将发送字幕文本、时间戳、剪辑目标和 Skill 规则；不会发送视频或音频"
+    )).toBeInTheDocument();
+    expect(screen.queryByText("使用本地口播规则，不发送视频或字幕。")).not.toBeInTheDocument();
+  });
+
   it("leaves automatic workflow ownership to the main process", async () => {
     const getState = vi.fn().mockResolvedValue(snapshot(null));
     const start = vi.fn().mockResolvedValue(snapshot("queued"));
