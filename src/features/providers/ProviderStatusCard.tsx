@@ -1,4 +1,4 @@
-import { useProviderStore, getProviderLabel, getProviderStatusText } from "./providerStore";
+import { getProviderLabel, getProviderStatusText, useProviderStore } from "./providerStore";
 
 export function ProviderStatusCard() {
   const providers = useProviderStore((state) => state.providers);
@@ -9,7 +9,7 @@ export function ProviderStatusCard() {
     <div className="status-pills" aria-label="Provider 状态">
       <span>
         {activeProvider
-          ? `${getProviderLabel(activeProvider.providerType)} ${getProviderStatusText(activeProvider.authStatus)}`
+          ? `${getProviderLabel(activeProvider.providerType, activeProvider.preset)} ${getProviderStatusText(activeProvider.authStatus)}`
           : "Agent Runtime 未连接"}
       </span>
     </div>

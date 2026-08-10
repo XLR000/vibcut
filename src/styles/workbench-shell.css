@@ -103,6 +103,11 @@
   align-content: start;
 }
 
+.side-panel > *,
+.side-panel > [aria-label="设置面板"] {
+  min-width: 0;
+}
+
 .side-panel > [aria-label="素材面板"] .import-card {
   grid-template-columns: 44px minmax(0, 1fr);
   align-items: start;
