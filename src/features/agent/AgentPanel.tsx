@@ -27,7 +27,9 @@ export function AgentPanel() {
   const video = assets.find(
     (asset) => asset.fileType === "video" && asset.id === transcriptMediaId
   ) ?? assets.find((asset) => asset.fileType === "video");
-  const activeProvider = providers.find((provider) => provider.isDefault && provider.authStatus === "connected");
+  const activeProvider = project?.settings.cloudAiEnabled
+    ? providers.find((provider) => provider.isDefault && provider.authStatus === "connected")
+    : undefined;
   const timeline = useTimelineEditorStore((state) => state.timeline);
   const selectedClipId = useTimelineEditorStore((state) => state.selectedClipId);
   const selectClip = useTimelineEditorStore((state) => state.selectClip);

@@ -86,6 +86,25 @@ describe("AgentPanel", () => {
     const getState = vi.fn().mockResolvedValue(snapshot(null));
     const start = vi.fn().mockResolvedValue(snapshot("queued"));
     setAgentApi(getState, start);
+    useProviderStore.setState({
+      providers: [{
+        id: "provider-1",
+        providerType: "ThirdPartyAPI",
+        displayName: "第三方 API",
+        authStatus: "connected",
+        modelId: "mock-model",
+        reasoningLevel: "medium",
+        preset: "custom-responses",
+        baseUrl: "https://api.example.com/v1",
+        lastError: null,
+        credentialConfigured: true,
+        isDefault: true,
+        createdAt: 1,
+        updatedAt: 1
+      }],
+      status: "ready",
+      errorMessage: null
+    });
 
     render(<AgentPanel />);
 

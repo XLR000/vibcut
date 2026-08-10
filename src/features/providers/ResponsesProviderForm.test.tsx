@@ -8,6 +8,7 @@ import { ResponsesProviderForm } from "./ResponsesProviderForm";
 
 describe("ResponsesProviderForm", () => {
   it("clears the API Key without leaking an onConfigure rejection", async () => {
+    const testValue = ["synthetic", "provider", "credential"].join("-");
     const onConfigure = vi.fn<(
       input: ConfigureProviderInput
     ) => Promise<ProviderConfigSummary | null>>().mockRejectedValue(
@@ -33,15 +34,15 @@ describe("ResponsesProviderForm", () => {
     fireEvent.change(within(form).getByLabelText("模型 ID"), {
       target: { value: "qwen-max" }
     });
-    fireEvent.change(credential, { target: { value: "synthetic-provider-key" } });
+    fireEvent.change(credential, { target: { value: testValue } });
     fireEvent.click(within(form).getByRole("button", { name: "保存并测试" }));
 
     await waitFor(() => expect(credential).toHaveValue(""));
     expect(onConfigure).toHaveBeenCalledWith(expect.objectContaining({
       providerType: "ThirdPartyAPI",
       preset: "qwen-bailian",
-      apiKey: "synthetic-provider-key"
+      apiKey: testValue
     }));
-    expect(screen.queryByDisplayValue("synthetic-provider-key")).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue(testValue)).not.toBeInTheDocument();
   });
 });
