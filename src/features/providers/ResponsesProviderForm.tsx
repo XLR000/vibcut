@@ -66,6 +66,8 @@ export function ResponsesProviderForm({
         reasoningLevel,
         ...(apiKey ? { apiKey } : {})
       });
+    } catch {
+      // The provider store owns the user-facing error state.
     } finally {
       setApiKey("");
     }
