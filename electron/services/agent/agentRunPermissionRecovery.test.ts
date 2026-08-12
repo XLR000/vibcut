@@ -55,6 +55,7 @@ describe("Agent permission recovery", () => {
       status: "failed",
       errorMessage: INTERRUPTED_RUN_MESSAGE
     }));
+    expect(state.run?.status).toBe("failed");
     expect(state.permissionRequest).toBeNull();
     expect(database.db.select().from(skillInvocations).get()?.status).toBe("failed");
   });

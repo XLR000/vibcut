@@ -21,13 +21,16 @@ import { createPlaceholderProviderAdapters } from "./providerAdapters";
 import { SkillPackageService } from "../skills/skillPackageService";
 import { SkillPermissionService } from "../skills/skillPermissionService";
 import { SkillSelector } from "../skills/skillSelector";
+import type { SkillExecutionService } from "../skills/skillExecutionService";
 
 let tempDir: string;
 let database: AppDatabase;
+let agentIndex: number;
 
 beforeEach(() => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibcut-agent-run-"));
   database = createAppDatabase(path.join(tempDir, "test.sqlite"));
+  agentIndex = 0;
   seedTranscript(database);
 });
 
@@ -117,19 +120,25 @@ describe("AgentRunService", () => {
     expect(state.run?.skillName).toBe("短视频重组");
     expect(state.run?.steps.find((step) => step.key === "skill")?.message).toContain("按用户指定");
     expect(analyze).toHaveBeenCalledWith(expect.objectContaining({
-      instruction: expect.stringContaining("保留核心观点")
+      skillRules: expect.stringContaining("保留核心观点")
     }));
+    expect(analyze.mock.calls[0]?.[0]?.skillRules.match(/保留核心观点/g)).toHaveLength(1);
+    expect(analyze.mock.calls[0]?.[0]?.instruction).not.toContain("保留核心观点");
     expect(skills.permissions.getForRun(state.run!.id)).toEqual(expect.objectContaining({
       triggerType: "explicit",
       status: "succeeded"
     }));
   });
 
-  it("waits for one-time script permission and resumes only after approval", async () => {
+  it("executes an approved script before analysis and supplies its context once", async () => {
     const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const executeSkill = vi.fn().mockResolvedValue({
+      schemaVersion: 1,
+      analysisContext: "动态脚本规则"
+    });
     const skills = createSkillServices();
     const installed = installSkill(skills.packages, "脚本节奏", "脚本分析节奏", true);
-    const service = createService({ analyze }, skills);
+    const service = createService({ analyze }, skills, { execute: executeSkill });
 
     service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "分析节奏", skillId: installed.id });
     await vi.waitFor(() => expect(service.getState({
@@ -138,6 +147,7 @@ describe("AgentRunService", () => {
     }).run?.status).toBe("awaiting_permission"));
     const waiting = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
     expect(waiting.permissionRequest).toEqual(expect.objectContaining({ skillName: "脚本节奏" }));
+    expect(executeSkill).not.toHaveBeenCalled();
     expect(analyze).not.toHaveBeenCalled();
 
     service.decidePermission({
@@ -145,12 +155,69 @@ describe("AgentRunService", () => {
       invocationId: waiting.permissionRequest!.id,
       allow: true
     });
+    await vi.waitFor(() => expect(analyze).toHaveBeenCalledTimes(1));
+    expect(executeSkill).toHaveBeenCalledTimes(1);
+    expect(executeSkill.mock.calls[0]?.[0]?.signal).toBeInstanceOf(AbortSignal);
+    expect(analyze).toHaveBeenCalledWith(expect.objectContaining({
+      skillRules: expect.stringContaining("动态脚本规则")
+    }));
+    expect(analyze.mock.calls[0]?.[0]?.skillRules.match(/动态脚本规则/g)).toHaveLength(1);
+    expect(service.getState({ projectId: "project-1", mediaAssetId: "video-1" }).permissionRequest).toBeNull();
+  });
+
+  it("fails without analyzing or replacing suggestions when approved script execution fails", async () => {
+    const executeSkill = vi.fn().mockRejectedValue(new Error("脚本失败"));
+    const skills = createSkillServices();
+    const service = createService(new AgentRuntime([]), skills, { execute: executeSkill });
+    service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "建立建议" });
     await vi.waitFor(() => expect(service.getState({
       projectId: "project-1",
       mediaAssetId: "video-1"
     }).run?.status).toBe("succeeded"));
-    expect(analyze).toHaveBeenCalledTimes(1);
-    expect(service.getState({ projectId: "project-1", mediaAssetId: "video-1" }).permissionRequest).toBeNull();
+    const beforeFailure = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+    expect(beforeFailure.suggestions).not.toHaveLength(0);
+
+    const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const installed = installSkill(skills.packages, "失败脚本", "失败时不得分析", true);
+    const failingService = createService({ analyze }, skills, { execute: executeSkill });
+
+    failingService.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "分析", skillId: installed.id });
+    await vi.waitFor(() => expect(failingService.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("awaiting_permission"));
+    const waiting = failingService.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+    failingService.decidePermission({ projectId: "project-1", invocationId: waiting.permissionRequest!.id, allow: true });
+
+    await vi.waitFor(() => expect(failingService.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("failed"));
+    const afterFailure = failingService.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+    expect(executeSkill).toHaveBeenCalledTimes(1);
+    expect(analyze).not.toHaveBeenCalled();
+    expect(afterFailure.suggestions).toEqual(beforeFailure.suggestions);
+  });
+
+  it("fails an approved script invocation when the execution service is not connected", async () => {
+    const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const skills = createSkillServices();
+    const installed = installSkill(skills.packages, "未接线脚本", "测试服务缺失", true);
+    const noExecutor = createService({ analyze }, skills);
+
+    noExecutor.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "分析", skillId: installed.id });
+    await vi.waitFor(() => expect(noExecutor.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("awaiting_permission"));
+    const waiting = noExecutor.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+    noExecutor.decidePermission({ projectId: "project-1", invocationId: waiting.permissionRequest!.id, allow: true });
+
+    await vi.waitFor(() => expect(noExecutor.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.errorMessage).toBe("Skill 脚本执行服务未连接"));
+    expect(analyze).not.toHaveBeenCalled();
   });
 
   it("cancels the run without invoking the runtime when script permission is denied", async () => {
@@ -379,9 +446,9 @@ describe("AgentRunService", () => {
 
 function createService(
   runtime: Pick<AgentRuntime, "analyze">,
-  skills?: ReturnType<typeof createSkillServices>
+  skills?: ReturnType<typeof createSkillServices>,
+  skillExecution?: Pick<SkillExecutionService, "execute">
 ): AgentRunService {
-  let index = 0;
   return new AgentRunService({
     database,
     transcriptService: new TranscriptService(database),
@@ -390,7 +457,8 @@ function createService(
     runtime,
     skillSelector: skills?.selector,
     skillPermissions: skills?.permissions,
-    idFactory: () => `agent-${++index}`
+    skillExecution,
+    idFactory: () => `agent-${++agentIndex}`
   });
 }
 
