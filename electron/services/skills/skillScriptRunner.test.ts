@@ -38,12 +38,12 @@ afterEach(() => {
 
 describeOnMac("Skill script runner with the real macOS sandbox", () => {
   it("delivers stdin and captures stdout and stderr without inheriting process.env", async () => {
-    const inheritedSecret = "must-not-reach-skill";
-    process.env.VIBCUT_RUNNER_SECRET = inheritedSecret;
+    const inheritedCanary = "must-not-reach-skill";
+    process.env.VIBCUT_RUNNER_CANARY = inheritedCanary;
     writeScript(`
 input=$(/bin/cat)
 [ "$input" = '{"request":"ok"}' ]
-[ -z "\${VIBCUT_RUNNER_SECRET+x}" ]
+[ -z "\${VIBCUT_RUNNER_CANARY+x}" ]
 printf '%s' '{"schemaVersion":1,"analysisContext":"executed"}'
 printf '%s' 'diagnostic' >&2
 `);
@@ -55,7 +55,7 @@ printf '%s' 'diagnostic' >&2
           stderr: "diagnostic"
         });
     } finally {
-      delete process.env.VIBCUT_RUNNER_SECRET;
+      delete process.env.VIBCUT_RUNNER_CANARY;
     }
   });
 
@@ -177,14 +177,14 @@ fi
   });
 
   it("rejects a non-zero exit without exposing process diagnostics", async () => {
-    const secret = "private-script-diagnostic";
-    writeScript(`printf '%s' ${shellLiteral(secret)} >&2\nexit 7\n`);
+    const diagnosticCanary = "runner-stderr-canary";
+    writeScript(`printf '%s' ${shellLiteral(diagnosticCanary)} >&2\nexit 7\n`);
 
     const error = await createSkillScriptRunner()(validInput()).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("Skill 脚本执行失败");
-    expect(JSON.stringify(error)).not.toContain(secret);
+    expect(JSON.stringify(error)).not.toContain(diagnosticCanary);
   });
 
   it("fails closed when sandbox-exec is missing", async () => {
