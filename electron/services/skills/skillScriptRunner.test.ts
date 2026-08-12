@@ -1,8 +1,9 @@
 import fs from "node:fs";
+import { spawn } from "node:child_process";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSkillScriptRunner,
   type RunSkillScriptInput
@@ -14,14 +15,16 @@ let tempRoot: string;
 let skillRoot: string;
 let scriptPath: string;
 let workingCopyPath: string;
+let outputRoot: string;
 let outputDirectory: string;
 
 beforeEach(() => {
-  tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "vibcut-script-runner-"));
+  tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vibcut-script-runner-")));
   skillRoot = path.join(tempRoot, "skill");
   scriptPath = path.join(skillRoot, "scripts", "analyze.sh");
   workingCopyPath = path.join(tempRoot, "media", "working-copy.mp4");
-  outputDirectory = path.join(tempRoot, "output");
+  outputRoot = path.join(tempRoot, "analysis", "skill-runs");
+  outputDirectory = path.join(outputRoot, "invocation-1");
   fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
   fs.mkdirSync(path.dirname(workingCopyPath), { recursive: true });
   fs.mkdirSync(outputDirectory, { recursive: true });
@@ -76,20 +79,40 @@ printf '%s' 'diagnostic' >&2
       .rejects.toThrow("Skill 脚本执行失败");
   });
 
+  it("allows approved media metadata but denies metadata for a known external fixture", async () => {
+    const outsidePath = path.join(tempRoot, "known-external.txt");
+    fs.writeFileSync(outsidePath, "exists");
+    writeScript(`
+/usr/bin/stat ${shellLiteral(workingCopyPath)} >/dev/null
+if /usr/bin/stat ${shellLiteral(outsidePath)} >/dev/null 2>&1; then
+  exit 9
+fi
+`);
+
+    await expect(createSkillScriptRunner()(validInput()))
+      .resolves.toEqual({ stdout: "", stderr: "" });
+  });
+
   it("allows writes only inside the approved output directory", async () => {
     const resultPath = path.join(outputDirectory, "result.txt");
     writeScript(`printf '%s' 'ok' > ${shellLiteral(resultPath)}\n`);
 
-    await expect(createSkillScriptRunner()(validInput({ outputDirectory })))
+    await expect(createSkillScriptRunner()(validInput({ outputRoot, outputDirectory })))
       .resolves.toEqual({ stdout: "", stderr: "" });
     expect(fs.readFileSync(resultPath, "utf8")).toBe("ok");
   });
 
-  it("denies writes outside the approved output directory", async () => {
-    const outsidePath = path.join(tempRoot, "outside-result.txt");
+  it.each([
+    ["Skill root", () => path.join(skillRoot, "forbidden-result.txt")],
+    ["Skill ancestor", () => path.join(path.dirname(skillRoot), "forbidden-result.txt")],
+    ["working-copy parent", () => path.join(path.dirname(workingCopyPath), "forbidden-result.txt")],
+    ["arbitrary external directory", () => path.join(tempRoot, "external", "forbidden-result.txt")]
+  ])("denies writes to %s", async (_label, getOutsidePath) => {
+    const outsidePath = getOutsidePath();
+    fs.mkdirSync(path.dirname(outsidePath), { recursive: true });
     writeScript(`printf '%s' 'no' > ${shellLiteral(outsidePath)}\n`);
 
-    await expect(createSkillScriptRunner()(validInput({ outputDirectory })))
+    await expect(createSkillScriptRunner()(validInput({ outputRoot, outputDirectory })))
       .rejects.toThrow("Skill 脚本执行失败");
     expect(fs.existsSync(outsidePath)).toBe(false);
   });
@@ -130,7 +153,7 @@ printf '%s' 'diagnostic' >&2
   it("fails closed when sandbox-exec is missing", async () => {
     writeScript("exit 0\n");
     const run = createSkillScriptRunner({
-      sandboxExecutable: path.join(tempRoot, "missing-sandbox-exec")
+      sandboxExists: () => false
     });
 
     await expect(run(validInput())).rejects.toThrow(
@@ -140,12 +163,39 @@ printf '%s' 'diagnostic' >&2
 
   it("fails closed when spawning sandbox-exec errors", async () => {
     writeScript("exit 0\n");
-    const unusableSandbox = path.join(tempRoot, "sandbox-exec");
+    const unusableSandbox = path.join(tempRoot, "unusable-sandbox");
     fs.writeFileSync(unusableSandbox, "not executable");
     fs.chmodSync(unusableSandbox, 0o600);
+    const run = createSkillScriptRunner({
+      spawnSandbox: (args, options) => {
+        return spawn(unusableSandbox, args, options);
+      }
+    });
 
-    await expect(createSkillScriptRunner({ sandboxExecutable: unusableSandbox })(validInput()))
+    await expect(run(validInput()))
       .rejects.toThrow("Skill 脚本执行失败");
+  });
+
+  it("rejects entrypoint replacement between validation and spawn", async () => {
+    writeScript("printf '%s' 'original'\n");
+    const replacement = path.join(tempRoot, "replacement.sh");
+    fs.writeFileSync(replacement, "#!/bin/sh\nprintf '%s' 'replacement'\n");
+    const originalLstat = fs.lstatSync.bind(fs);
+    let scriptChecks = 0;
+    const lstatSpy = vi.spyOn(fs, "lstatSync").mockImplementation((candidate, options) => {
+      if (candidate === scriptPath && ++scriptChecks === 2) {
+        fs.rmSync(scriptPath);
+        fs.symlinkSync(replacement, scriptPath);
+      }
+      return originalLstat(candidate, options as never);
+    });
+
+    try {
+      await expect(createSkillScriptRunner()(validInput()))
+        .rejects.toThrow("Skill 脚本路径越界");
+    } finally {
+      lstatSpy.mockRestore();
+    }
   });
 
   it("times out and terminates a long-running script", async () => {
@@ -193,6 +243,7 @@ while :; do :; done
 `);
     const controller = new AbortController();
     const operation = observe(createSkillScriptRunner({ forceKillDelayMs: 40 })(validInput({
+      outputRoot,
       outputDirectory,
       signal: controller.signal
     })));
@@ -214,6 +265,68 @@ while :; do :; done
       await operation;
     }
   });
+
+  it("kills TERM-ignoring descendants when cancellation closes the parent", async () => {
+    const childPidPath = path.join(outputDirectory, "child-pid.txt");
+    writeScript(`
+(
+  trap '' TERM
+  while :; do :; done
+) &
+child_pid=$!
+printf '%s' "$child_pid" > ${shellLiteral(childPidPath)}
+while :; do :; done
+`);
+    const controller = new AbortController();
+    const operation = observe(createSkillScriptRunner({ forceKillDelayMs: 40 })(validInput({
+      outputRoot,
+      outputDirectory,
+      signal: controller.signal
+    })));
+    let childPid: number | null = null;
+
+    try {
+      await waitFor(() => fs.existsSync(childPidPath), "descendant fixture to start");
+      childPid = Number(fs.readFileSync(childPidPath, "utf8"));
+      controller.abort();
+      await expect(operation).resolves.toMatchObject({
+        status: "rejected",
+        reason: { message: "Skill 脚本执行已取消" }
+      });
+      expect(isProcessAlive(childPid)).toBe(false);
+    } finally {
+      controller.abort();
+      if (childPid !== null && isProcessAlive(childPid)) process.kill(childPid, "SIGKILL");
+      await operation;
+    }
+  });
+
+  it("kills surviving background descendants before resolving normal shell exit", async () => {
+    const childPidPath = path.join(outputDirectory, "normal-child-pid.txt");
+    writeScript(`
+(
+  trap '' TERM
+  while :; do :; done
+) >/dev/null 2>&1 &
+printf '%s' "$!" > ${shellLiteral(childPidPath)}
+exit 0
+`);
+    const operation = createSkillScriptRunner({ forceKillDelayMs: 40 })(validInput({
+      outputRoot,
+      outputDirectory
+    }));
+    let childPid: number | null = null;
+
+    try {
+      await waitFor(() => fs.existsSync(childPidPath), "normal-exit descendant to start");
+      childPid = Number(fs.readFileSync(childPidPath, "utf8"));
+      await expect(operation).resolves.toEqual({ stdout: "", stderr: "" });
+      expect(isProcessAlive(childPid)).toBe(false);
+    } finally {
+      if (childPid !== null && isProcessAlive(childPid)) process.kill(childPid, "SIGKILL");
+      await observe(operation);
+    }
+  });
 });
 
 function validInput(overrides: Partial<RunSkillScriptInput> = {}): RunSkillScriptInput {
@@ -221,6 +334,7 @@ function validInput(overrides: Partial<RunSkillScriptInput> = {}): RunSkillScrip
     skillRoot,
     scriptPath,
     workingCopyPath,
+    outputRoot: null,
     outputDirectory: null,
     allowNetwork: false,
     stdin: "{}",

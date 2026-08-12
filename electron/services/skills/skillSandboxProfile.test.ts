@@ -8,6 +8,7 @@ interface FixturePaths {
   skillRoot: string;
   scriptPath: string;
   workingCopyPath: string;
+  outputRoot: string;
   outputDirectory: string;
 }
 
@@ -19,13 +20,14 @@ beforeEach(() => {
   const skillRoot = path.join(tempRoot, "skill");
   const scriptPath = path.join(skillRoot, "scripts", "analyze.sh");
   const workingCopyPath = path.join(tempRoot, "media", "working-copy.mp4");
-  const outputDirectory = path.join(tempRoot, "output");
+  const outputRoot = path.join(tempRoot, "analysis", "skill-runs");
+  const outputDirectory = path.join(outputRoot, "invocation-1");
   fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
   fs.mkdirSync(path.dirname(workingCopyPath), { recursive: true });
   fs.mkdirSync(outputDirectory, { recursive: true });
   fs.writeFileSync(scriptPath, "#!/bin/sh\n");
   fs.writeFileSync(workingCopyPath, "media");
-  paths = { skillRoot, scriptPath, workingCopyPath, outputDirectory };
+  paths = { skillRoot, scriptPath, workingCopyPath, outputRoot, outputDirectory };
 });
 
 afterEach(() => {
@@ -36,6 +38,7 @@ describe("Skill sandbox profile", () => {
   it("denies network unless it was explicitly approved", () => {
     const denied = buildSkillSandboxProfile({
       ...paths,
+      outputRoot: null,
       outputDirectory: null,
       allowNetwork: false
     });
@@ -52,6 +55,7 @@ describe("Skill sandbox profile", () => {
   it("grants read-only paths and only adds writes for an approved output directory", () => {
     const readOnly = buildSkillSandboxProfile({
       ...paths,
+      outputRoot: null,
       outputDirectory: null,
       allowNetwork: false
     });
@@ -67,12 +71,53 @@ describe("Skill sandbox profile", () => {
     expect(writable).toContain(JSON.stringify(fs.realpathSync(paths.outputDirectory)));
   });
 
+  it.each([
+    ["Skill root", () => paths.skillRoot],
+    ["Skill ancestor", () => tempRoot],
+    ["working-copy parent", () => path.dirname(paths.workingCopyPath)],
+    ["arbitrary external directory", () => path.join(tempRoot, "external-output")]
+  ])("rejects %s as an output directory", (_label, getOutputDirectory) => {
+    const outputDirectory = getOutputDirectory();
+    fs.mkdirSync(outputDirectory, { recursive: true });
+
+    expect(() => buildSkillSandboxProfile({
+      ...paths,
+      outputDirectory,
+      allowNetwork: false
+    })).toThrow("Skill 输出目录越界");
+  });
+
+  it("rejects an output directory that is not a strict child of its trusted root", () => {
+    expect(() => buildSkillSandboxProfile({
+      ...paths,
+      outputDirectory: paths.outputRoot,
+      allowNetwork: false
+    })).toThrow("Skill 输出目录越界");
+  });
+
+  it.each([
+    ["Skill root", () => paths.skillRoot],
+    ["working-copy parent", () => path.dirname(paths.workingCopyPath)]
+  ])("rejects %s overlap at the trusted output root", (_label, getOutputRoot) => {
+    const outputRoot = getOutputRoot();
+    const outputDirectory = path.join(outputRoot, "invocation-child");
+    fs.mkdirSync(outputDirectory, { recursive: true });
+
+    expect(() => buildSkillSandboxProfile({
+      ...paths,
+      outputRoot,
+      outputDirectory,
+      allowNetwork: false
+    })).toThrow("Skill 输出目录越界");
+  });
+
   it("rejects a script outside the installed Skill root", () => {
     const outsideScript = path.join(tempRoot, "outside.sh");
     fs.writeFileSync(outsideScript, "#!/bin/sh\n");
 
     expect(() => buildSkillSandboxProfile({
       ...paths,
+      outputRoot: null,
       scriptPath: outsideScript,
       outputDirectory: null,
       allowNetwork: false
@@ -87,6 +132,7 @@ describe("Skill sandbox profile", () => {
 
     expect(() => buildSkillSandboxProfile({
       ...paths,
+      outputRoot: null,
       outputDirectory: null,
       allowNetwork: false
     })).toThrow("Skill 脚本路径越界");
@@ -100,6 +146,7 @@ describe("Skill sandbox profile", () => {
 
     const profile = buildSkillSandboxProfile({
       ...paths,
+      outputRoot: null,
       skillRoot: specialRoot,
       scriptPath: specialScript,
       outputDirectory: null,
@@ -107,5 +154,18 @@ describe("Skill sandbox profile", () => {
     });
 
     expect(profile).toContain(JSON.stringify(fs.realpathSync(specialRoot)));
+  });
+
+  it("does not grant global file metadata access", () => {
+    const profile = buildSkillSandboxProfile({
+      ...paths,
+      outputRoot: null,
+      outputDirectory: null,
+      allowNetwork: false
+    });
+
+    expect(profile).not.toContain("(allow file-read-metadata)\n");
+    expect(profile).toContain("file-test-existence");
+    expect(profile).toContain(JSON.stringify(fs.realpathSync(paths.workingCopyPath)));
   });
 });
