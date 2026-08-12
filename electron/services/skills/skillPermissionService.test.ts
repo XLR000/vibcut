@@ -145,6 +145,20 @@ describe("SkillPermissionService", () => {
     expect(service.getPending("project-1", "video-1")).toBeNull();
     expect(() => service.decide("project-1", created.id, true)).toThrow("已处理");
   });
+
+  it("exposes only script execution state and safe error text", () => {
+    const created = createScriptInvocation();
+    database.db.update(skillInvocations).set({
+      scriptOutputJson: JSON.stringify({ schemaVersion: 1, analysisContext: "动态规则" }),
+      scriptError: "输出不是有效 JSON"
+    }).where(eq(skillInvocations.id, created.id)).run();
+
+    expect(service.getForRun("run-1")).toEqual(expect.objectContaining({
+      scriptExecuted: true,
+      scriptError: "输出不是有效 JSON"
+    }));
+    expect(service.getForRun("run-1")).not.toHaveProperty("scriptOutputJson");
+  });
 });
 
 function createScriptInvocation() {

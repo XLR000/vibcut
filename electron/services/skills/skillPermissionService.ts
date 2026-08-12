@@ -17,6 +17,7 @@ import {
   type SkillInvocationRow
 } from "../../db/schema";
 import { createDeclaredFileAccesses, resolveInvocationFileAccesses } from "./skillFileAccess";
+import { parseSkillScriptOutput } from "./skillScriptContract";
 import type { SelectedSkill } from "./skillSelector";
 
 export class SkillPermissionService {
@@ -158,6 +159,8 @@ export class SkillPermissionService {
       fileAccesses,
       blockedActions: parseJson<SkillBlockedAction[]>(row.blockedActionsJson, []),
       permissionGranted: row.permissionGranted === null ? null : row.permissionGranted === 1,
+      scriptExecuted: hasValidatedScriptOutput(row.scriptOutputJson),
+      scriptError: row.scriptError,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt
     };
@@ -177,6 +180,16 @@ export class SkillPermissionService {
       declared.push({ scope: "skill_package", mode: "execute", path: "scripts/*" });
     }
     return this.resolveFileAccesses(row.mediaAssetId, declared);
+  }
+}
+
+function hasValidatedScriptOutput(value: string | null): boolean {
+  if (value === null) return false;
+  try {
+    parseSkillScriptOutput(value);
+    return true;
+  } catch {
+    return false;
   }
 }
 

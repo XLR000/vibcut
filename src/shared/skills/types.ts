@@ -63,6 +63,8 @@ export interface SkillInvocationSummary {
   fileAccesses: SkillFileAccess[];
   blockedActions: SkillBlockedAction[];
   permissionGranted: boolean | null;
+  scriptExecuted: boolean;
+  scriptError: string | null;
   createdAt: number;
   updatedAt: number;
 }

@@ -23,6 +23,8 @@ describe("PermissionPrompt", () => {
         ],
         blockedActions: [],
         permissionGranted: null,
+        scriptExecuted: false,
+        scriptError: null,
         createdAt: 1,
         updatedAt: 1
       }}
