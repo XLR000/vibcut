@@ -425,7 +425,7 @@ function installSkill(
   );
   if (scripts) {
     fs.mkdirSync(path.join(source, "scripts"));
-    fs.writeFileSync(path.join(source, "scripts", "run.sh"), script);
+    fs.writeFileSync(path.join(source, "scripts", "analyze.sh"), script);
   }
   return packages.import(source, "directory");
 }
