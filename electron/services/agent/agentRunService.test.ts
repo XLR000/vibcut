@@ -138,6 +138,7 @@ describe("AgentRunService", () => {
     });
     const skills = createSkillServices();
     const installed = installSkill(skills.packages, "脚本节奏", "脚本分析节奏", true);
+    const staticSkillRules = skills.packages.getDetail(installed.id).content;
     const service = createService({ analyze }, skills, { execute: executeSkill });
 
     service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "分析节奏", skillId: installed.id });
@@ -159,10 +160,64 @@ describe("AgentRunService", () => {
     expect(executeSkill).toHaveBeenCalledTimes(1);
     expect(executeSkill.mock.calls[0]?.[0]?.signal).toBeInstanceOf(AbortSignal);
     expect(analyze).toHaveBeenCalledWith(expect.objectContaining({
-      skillRules: expect.stringContaining("动态脚本规则")
+      skillRules: `${staticSkillRules}\n\n动态脚本规则`
     }));
+    expect(analyze.mock.calls[0]?.[0]?.skillRules.match(/保留核心观点。/g)).toHaveLength(1);
     expect(analyze.mock.calls[0]?.[0]?.skillRules.match(/动态脚本规则/g)).toHaveLength(1);
     expect(service.getState({ projectId: "project-1", mediaAssetId: "video-1" }).permissionRequest).toBeNull();
+  });
+
+  it("cancels a pending approved script without analyzing or replacing suggestions", async () => {
+    let executionCancelled = false;
+    const executeSkill = vi.fn(({ signal }: { signal?: AbortSignal }) =>
+      new Promise<never>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => {
+          executionCancelled = true;
+          reject(new Error("cancelled"));
+        }, { once: true });
+      })
+    );
+    const skills = createSkillServices();
+    const initialService = createService(new AgentRuntime([]), skills, { execute: executeSkill });
+    initialService.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "建立建议" });
+    await vi.waitFor(() => expect(initialService.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("succeeded"));
+    const beforeCancellation = initialService.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+    expect(beforeCancellation.suggestions).not.toHaveLength(0);
+
+    const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const installed = installSkill(skills.packages, "取消脚本", "测试脚本取消", true);
+    const service = createService({ analyze }, skills, { execute: executeSkill });
+    const started = service.start({
+      projectId: "project-1",
+      mediaAssetId: "video-1",
+      instruction: "分析",
+      skillId: installed.id
+    });
+    await vi.waitFor(() => expect(service.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("awaiting_permission"));
+    const waiting = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+    service.decidePermission({ projectId: "project-1", invocationId: waiting.permissionRequest!.id, allow: true });
+
+    await vi.waitFor(() => expect(executeSkill).toHaveBeenCalledTimes(1));
+    const signal = executeSkill.mock.calls[0]?.[0]?.signal;
+    service.cancel(started.run!.id);
+
+    expect(signal?.aborted).toBe(true);
+    await vi.waitFor(() => expect(executionCancelled).toBe(true));
+    await vi.waitFor(() => expect(service.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("cancelled"));
+    expect(skills.permissions.getForRun(started.run!.id)?.status).toBe("cancelled");
+    expect(service.getState({ projectId: "project-1", mediaAssetId: "video-1" }).suggestions)
+      .toEqual(beforeCancellation.suggestions);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(analyze).not.toHaveBeenCalled();
   });
 
   it("fails without analyzing or replacing suggestions when approved script execution fails", async () => {
