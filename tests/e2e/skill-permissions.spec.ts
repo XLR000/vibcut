@@ -15,7 +15,12 @@ test("holds a script Skill until the user decides its one-time permission", asyn
   const prompt = vibcut.page.getByRole("region", { name: "Skill 权限确认" });
   await expect(prompt).toBeVisible();
   await expect(prompt).toContainText("执行 Shell 命令");
+  await expect(prompt).toContainText("写入本次 Skill 独立输出目录");
+  await expect(prompt).toContainText("项目副本/speech.mp4");
+  await expect(prompt).toContainText("项目分析/Skill 输出/本次调用");
   await expect(prompt).toContainText("Skill 包/scripts/analyze.sh");
+  await expect(prompt).not.toContainText("写入当前项目副本");
+  await expect(prompt).not.toContainText(vibcut.root);
   await expect(vibcut.page.getByRole("button", { name: "等待授权", exact: true })).toBeDisabled();
 
   await prompt.getByRole("button", { name: "拒绝" }).click();

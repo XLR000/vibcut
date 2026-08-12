@@ -120,6 +120,23 @@ describe("SkillPackageService", () => {
     expect(installed.fileTree).toEqual(expect.arrayContaining(["scripts/analyze.sh", "scripts/helper.sh"]));
   });
 
+  it("declares project writes as a separate per-invocation Skill output scope", () => {
+    const source = makeFolder("writer", skillMarkdown("结果输出", "写入独立分析结果"));
+    fs.mkdirSync(path.join(source, "scripts"));
+    fs.writeFileSync(path.join(source, "scripts", "analyze.sh"), "open('result.json', 'w')");
+
+    const installed = service.import(source, "directory");
+
+    expect(installed.fileAccesses).toEqual(expect.arrayContaining([
+      { scope: "project_copy", mode: "read", path: "当前项目工作副本" },
+      { scope: "skill_output", mode: "write", path: "本次 Skill 独立输出目录" },
+      { scope: "skill_package", mode: "execute", path: "scripts/analyze.sh" }
+    ]));
+    expect(installed.fileAccesses).not.toContainEqual(
+      expect.objectContaining({ scope: "project_copy", mode: "write" })
+    );
+  });
+
   it("disables selection and preserves the database history row when uninstalled", () => {
     const source = makeFolder("selectable", skillMarkdown("播客压缩", "压缩播客和访谈节奏"));
     const installed = service.import(source, "directory");

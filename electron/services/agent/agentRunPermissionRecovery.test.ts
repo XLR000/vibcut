@@ -59,6 +59,29 @@ describe("Agent permission recovery", () => {
     expect(state.permissionRequest).toBeNull();
     expect(database.db.select().from(skillInvocations).get()?.status).toBe("failed");
   });
+
+  it.each([
+    ["succeeded", "succeeded"],
+    ["failed", "failed"],
+    ["cancelled", "cancelled"]
+  ] as const)("reconciles a historical %s run with a nonterminal invocation exactly once", (
+    runStatus,
+    invocationStatus
+  ) => {
+    seedTerminalOrphan(runStatus);
+
+    createService(vi.fn().mockResolvedValue({ detections: [], providerType: null }));
+
+    const repaired = database.db.select().from(skillInvocations).get();
+    expect(repaired).toEqual(expect.objectContaining({
+      status: invocationStatus,
+      updatedAt: 500,
+      endedAt: 500
+    }));
+
+    createService(vi.fn().mockResolvedValue({ detections: [], providerType: null }));
+    expect(database.db.select().from(skillInvocations).get()).toEqual(repaired);
+  });
 });
 
 function createService(analyze: Pick<AgentRuntime, "analyze">["analyze"]): AgentRunService {
@@ -68,8 +91,43 @@ function createService(analyze: Pick<AgentRuntime, "analyze">["analyze"]): Agent
     suggestionService: new SuggestionService(database),
     providerConfigService: new ProviderConfigService({ database }),
     runtime: { analyze },
-    skillPermissions: new SkillPermissionService(database)
+    skillPermissions: new SkillPermissionService(database),
+    now: () => 500
   });
+}
+
+function seedTerminalOrphan(status: "succeeded" | "failed" | "cancelled"): void {
+  database.db.insert(agentRuns).values({
+    id: "run-1",
+    projectId: "project-1",
+    mediaAssetId: "video-1",
+    transcriptId: "transcript-1",
+    instruction: "分析节奏",
+    providerType: null,
+    skillName: "脚本 Skill",
+    status,
+    errorMessage: status === "failed" ? "执行失败" : null,
+    createdAt: 2,
+    updatedAt: 2,
+    completedAt: 2
+  }).run();
+  database.db.insert(skillInvocations).values({
+    id: "invocation-1",
+    runId: "run-1",
+    projectId: "project-1",
+    mediaAssetId: "video-1",
+    skillPackageId: null,
+    skillName: "脚本 Skill",
+    skillContent: "规则",
+    triggerType: "explicit",
+    status: "running",
+    permissionsJson: "[]",
+    blockedActionsJson: "[]",
+    permissionGranted: 1,
+    createdAt: 2,
+    updatedAt: 2,
+    endedAt: null
+  }).run();
 }
 
 function seedPermissionState(

@@ -43,9 +43,10 @@ describe("SkillPermissionService", () => {
         content: "规则",
         triggerType: "explicit",
         hasScripts: true,
-        permissions: ["read_project_files", "shell"],
+        permissions: ["read_project_files", "write_project_files", "shell"],
         fileAccesses: [
           { scope: "project_copy", mode: "read", path: "当前项目工作副本" },
+          { scope: "skill_output", mode: "write", path: "本次 Skill 独立输出目录" },
           { scope: "skill_package", mode: "execute", path: "scripts/run.sh" }
         ],
         blockedActions: []
@@ -55,8 +56,17 @@ describe("SkillPermissionService", () => {
     expect(created.status).toBe("awaiting_permission");
     expect(created.fileAccesses).toEqual(expect.arrayContaining([
       expect.objectContaining({ mode: "read", path: "项目副本/source.mp4" }),
+      expect.objectContaining({
+        scope: "skill_output",
+        mode: "write",
+        path: "项目分析/Skill 输出/本次调用"
+      }),
       expect.objectContaining({ mode: "execute", path: "Skill 包/scripts/run.sh" })
     ]));
+    const persistedSnapshot = database.db.select({ permissionsJson: skillInvocations.permissionsJson })
+      .from(skillInvocations).where(eq(skillInvocations.id, created.id)).get()!.permissionsJson;
+    expect(persistedSnapshot).not.toContain(tempDir);
+    expect(persistedSnapshot).not.toContain(created.id);
     expect(service.getPending("project-1", "video-1")?.id).toBe(created.id);
     expect(service.decide("project-1", created.id, true)).toEqual(expect.objectContaining({
       status: "running",
@@ -136,7 +146,7 @@ describe("SkillPermissionService", () => {
         triggerType: "automatic",
         hasScripts: true,
         permissions: ["write_project_files"],
-        fileAccesses: [{ scope: "project_copy", mode: "write", path: "当前项目工作副本" }],
+        fileAccesses: [{ scope: "skill_output", mode: "write", path: "本次 Skill 独立输出目录" }],
         blockedActions: [{ code: "overwrite_source", label: "覆盖原始素材或源文件", file: "scripts/run.js" }]
       }
     });
@@ -158,6 +168,20 @@ describe("SkillPermissionService", () => {
       scriptError: "输出不是有效 JSON"
     }));
     expect(service.getForRun("run-1")).not.toHaveProperty("scriptOutputJson");
+  });
+
+  it("normalizes historical project-copy writes to the isolated output scope", () => {
+    const created = createScriptInvocation();
+    database.db.update(skillInvocations).set({
+      permissionsJson: JSON.stringify({
+        permissions: ["write_project_files"],
+        fileAccesses: [{ scope: "project_copy", mode: "write", path: "项目副本/source.mp4" }]
+      })
+    }).where(eq(skillInvocations.id, created.id)).run();
+
+    expect(service.getForRun("run-1")?.fileAccesses).toEqual([
+      { scope: "skill_output", mode: "write", path: "项目分析/Skill 输出/本次调用" }
+    ]);
   });
 });
 

@@ -3,7 +3,7 @@ import type { SkillDetail as SkillDetailType, SkillPermission } from "../../shar
 
 const PERMISSION_LABELS: Record<SkillPermission, string> = {
   read_project_files: "读取项目副本",
-  write_project_files: "写入项目副本",
+  write_project_files: "写入本次 Skill 输出目录",
   network: "联网",
   external_api: "外部 API",
   shell: "Shell"

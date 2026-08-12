@@ -57,6 +57,7 @@ export class AgentRunService {
       appDataDir: "",
       database: options.database
     });
+    this.runs.reconcileTerminalInvocations(this.now());
     this.restoreInterruptedRuns();
   }
 
@@ -254,10 +255,6 @@ export class AgentRunService {
     errorMessage: string | null
   ): void {
     this.runs.finish(run.id, status, errorMessage, this.now());
-    this.options.skillPermissions?.completeRun(
-      run.id,
-      status === "succeeded" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed"
-    );
     this.emitState(run);
   }
 

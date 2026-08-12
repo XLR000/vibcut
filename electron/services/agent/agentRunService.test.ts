@@ -21,7 +21,9 @@ import { createPlaceholderProviderAdapters } from "./providerAdapters";
 import { SkillPackageService } from "../skills/skillPackageService";
 import { SkillPermissionService } from "../skills/skillPermissionService";
 import { SkillSelector } from "../skills/skillSelector";
-import type { SkillExecutionService } from "../skills/skillExecutionService";
+import { SkillExecutionService } from "../skills/skillExecutionService";
+
+const describeOnMac = process.platform === "darwin" ? describe : describe.skip;
 
 let tempDir: string;
 let database: AppDatabase;
@@ -252,6 +254,62 @@ describe("AgentRunService", () => {
     expect(executeSkill).toHaveBeenCalledTimes(1);
     expect(analyze).not.toHaveBeenCalled();
     expect(afterFailure.suggestions).toEqual(beforeFailure.suggestions);
+  });
+
+  describeOnMac("with the real Skill runner", () => {
+    it("rejects invalid UTF-8 without invoking runtime or replacing suggestions", async () => {
+      const initialService = createService(new AgentRuntime([]));
+      initialService.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "建立建议" });
+      await vi.waitFor(() => expect(initialService.getState({
+        projectId: "project-1",
+        mediaAssetId: "video-1"
+      }).run?.status).toBe("succeeded"));
+      const beforeFailure = initialService.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+
+      const skills = createSkillServices();
+      const installed = installSkill(
+        skills.packages,
+        "非法字节脚本",
+        "输出非法 UTF-8",
+        true,
+        [
+          "printf '%s' '{\"schemaVersion\":1,\"analysisContext\":\"'",
+          "printf '\\377'",
+          "printf '%s' '\"}'"
+        ].join("\n")
+      );
+      const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+      const service = createService(
+        { analyze },
+        skills,
+        new SkillExecutionService({ database })
+      );
+
+      service.start({
+        projectId: "project-1",
+        mediaAssetId: "video-1",
+        instruction: "分析",
+        skillId: installed.id
+      });
+      await vi.waitFor(() => expect(service.getState({
+        projectId: "project-1",
+        mediaAssetId: "video-1"
+      }).run?.status).toBe("awaiting_permission"));
+      const waiting = service.getState({ projectId: "project-1", mediaAssetId: "video-1" });
+      service.decidePermission({
+        projectId: "project-1",
+        invocationId: waiting.permissionRequest!.id,
+        allow: true
+      });
+
+      await vi.waitFor(() => expect(service.getState({
+        projectId: "project-1",
+        mediaAssetId: "video-1"
+      }).run?.status).toBe("failed"));
+      expect(analyze).not.toHaveBeenCalled();
+      expect(service.getState({ projectId: "project-1", mediaAssetId: "video-1" }).suggestions)
+        .toEqual(beforeFailure.suggestions);
+    });
   });
 
   it("fails an approved script invocation when the execution service is not connected", async () => {
@@ -554,6 +612,9 @@ function installSkill(
 }
 
 function seedTranscript(target: AppDatabase): void {
+  const workingCopyPath = path.join(tempDir, "media", "video.mp4");
+  fs.mkdirSync(path.dirname(workingCopyPath), { recursive: true });
+  fs.writeFileSync(workingCopyPath, "video");
   target.db.insert(projects).values({
     id: "project-1",
     name: "Agent 测试",
@@ -567,7 +628,7 @@ function seedTranscript(target: AppDatabase): void {
     id: "video-1",
     projectId: "project-1",
     sourcePath: "/tmp/source.mp4",
-    workingCopyPath: "/tmp/video.mp4",
+    workingCopyPath,
     fileName: "source.mp4",
     fileType: "video",
     mimeType: "video/mp4",

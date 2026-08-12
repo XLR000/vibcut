@@ -164,7 +164,8 @@ function createFixtures(root: string): FixturePaths {
   const skillPath = path.join(root, "script-skill");
   fs.mkdirSync(path.join(skillPath, "scripts"), { recursive: true });
   fs.writeFileSync(path.join(skillPath, "SKILL.md"), [
-    "---", "name: E2E 脚本节奏", "description: 使用脚本检查口播节奏", "version: 1.0.0", "---",
+    "---", "name: E2E 脚本节奏", "description: 使用脚本检查口播节奏", "version: 1.0.0",
+    "permissions: [write_project_files]", "---",
     "# E2E 脚本节奏", "", "保留核心观点。", ""
   ].join("\n"), "utf8");
   fs.writeFileSync(

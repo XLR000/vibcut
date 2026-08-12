@@ -133,6 +133,11 @@ describe("SkillExecutionService", () => {
     expect(writeRun.mock.calls[0][0].outputDirectory)
       .toMatch(/analysis\/skill-runs\/invocation-1$/u);
     expect(fs.statSync(writeRun.mock.calls[0][0].outputDirectory!).isDirectory()).toBe(true);
+    expect(new SkillPermissionService(database).getForRun("run-1")?.fileAccesses).toContainEqual({
+      scope: "skill_output",
+      mode: "write",
+      path: "项目分析/Skill 输出/本次调用"
+    });
   });
 
   it("rejects an output root that escapes the canonical project through a symlink", async () => {

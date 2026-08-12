@@ -187,6 +187,29 @@ fi
     expect(JSON.stringify(error)).not.toContain(diagnosticCanary);
   });
 
+  it("rejects invalid UTF-8 bytes in stdout", async () => {
+    writeScript(`
+printf '%s' '{"schemaVersion":1,"analysisContext":"'
+printf '\\377'
+printf '%s' '"}'
+`);
+
+    await expect(createSkillScriptRunner()(validInput()))
+      .rejects.toThrow("Skill 脚本执行失败");
+  });
+
+  it("replacement-decodes invalid UTF-8 in diagnostic stderr", async () => {
+    writeScript(`
+printf '%s' '{"schemaVersion":1,"analysisContext":"valid"}'
+printf '\\377' >&2
+`);
+
+    await expect(createSkillScriptRunner()(validInput())).resolves.toEqual({
+      stdout: '{"schemaVersion":1,"analysisContext":"valid"}',
+      stderr: "�"
+    });
+  });
+
   it("fails closed when sandbox-exec is missing", async () => {
     writeScript("exit 0\n");
     const run = createSkillScriptRunner({
