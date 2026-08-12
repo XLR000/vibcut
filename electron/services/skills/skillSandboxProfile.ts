@@ -2,10 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 export interface SkillSandboxProfileInput {
+  projectRoot: string;
   skillRoot: string;
   scriptPath: string;
   workingCopyPath: string;
-  outputRoot: string | null;
   outputDirectory: string | null;
   allowNetwork: boolean;
 }
@@ -41,21 +41,31 @@ const SYSTEM_READ_LITERALS = [
 ] as const;
 
 export function buildSkillSandboxProfile(input: SkillSandboxProfileInput): string {
+  const projectRoot = canonicalPath(input.projectRoot, "项目目录不允许使用符号链接");
   const skillRoot = canonicalPath(input.skillRoot, "Skill 安装目录不允许使用符号链接");
   const scriptPath = canonicalPath(input.scriptPath, "Skill 脚本路径越界");
   const workingCopyPath = canonicalPath(
     input.workingCopyPath,
     "媒体工作副本不允许使用符号链接"
   );
-  const outputRoot = input.outputRoot === null
+  const mediaRoot = canonicalPath(
+    path.join(projectRoot, "media"),
+    "媒体工作副本路径越界"
+  );
+  assertInside(skillRoot, scriptPath, "Skill 脚本路径越界");
+  if (!isStrictInside(mediaRoot, workingCopyPath)) throw new Error("媒体工作副本路径越界");
+
+  const trustedOutputRoot = input.outputDirectory === null
     ? null
-    : canonicalPath(input.outputRoot, "Skill 输出目录越界");
+    : canonicalPath(
+      path.join(projectRoot, "analysis", "skill-runs"),
+      "Skill 输出目录越界"
+    );
   const outputDirectory = input.outputDirectory === null
     ? null
     : canonicalPath(input.outputDirectory, "Skill 输出目录越界");
 
-  assertInside(skillRoot, scriptPath, "Skill 脚本路径越界");
-  assertWritablePaths(outputRoot, outputDirectory, skillRoot, workingCopyPath);
+  assertWritablePath(trustedOutputRoot, outputDirectory, skillRoot, workingCopyPath);
 
   const approvedReadPaths = [skillRoot, workingCopyPath];
   const metadataPaths = uniquePaths([
@@ -108,16 +118,15 @@ export function buildSkillSandboxProfile(input: SkillSandboxProfileInput): strin
   return `${rules.join("\n")}\n`;
 }
 
-function assertWritablePaths(
-  outputRoot: string | null,
+function assertWritablePath(
+  trustedOutputRoot: string | null,
   outputDirectory: string | null,
   skillRoot: string,
   workingCopyPath: string
 ): void {
-  if ((outputRoot === null) !== (outputDirectory === null)) throw new Error("Skill 输出目录越界");
-  if (outputRoot === null || outputDirectory === null) return;
-  if (!isStrictInside(outputRoot, outputDirectory)) throw new Error("Skill 输出目录越界");
-  for (const writablePath of [outputRoot, outputDirectory]) {
+  if (trustedOutputRoot === null || outputDirectory === null) return;
+  if (!isStrictInside(trustedOutputRoot, outputDirectory)) throw new Error("Skill 输出目录越界");
+  for (const writablePath of [trustedOutputRoot, outputDirectory]) {
     if (pathsOverlap(writablePath, skillRoot) || pathsOverlap(writablePath, workingCopyPath)) {
       throw new Error("Skill 输出目录越界");
     }
@@ -125,8 +134,12 @@ function assertWritablePaths(
 }
 
 function canonicalPath(candidate: string, symlinkMessage: string): string {
-  if (fs.lstatSync(candidate).isSymbolicLink()) throw new Error(symlinkMessage);
-  return fs.realpathSync(candidate);
+  try {
+    if (fs.lstatSync(candidate).isSymbolicLink()) throw new Error(symlinkMessage);
+    return fs.realpathSync(candidate);
+  } catch {
+    throw new Error(symlinkMessage);
+  }
 }
 
 function assertInside(root: string, candidate: string, message: string): void {

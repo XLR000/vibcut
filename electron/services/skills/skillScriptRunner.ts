@@ -1,9 +1,11 @@
 import {
   spawn,
+  type ChildProcess,
   type ChildProcessWithoutNullStreams,
-  type SpawnOptionsWithoutStdio
+  type SpawnOptions
 } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import type { SkillSandboxProfileInput } from "./skillSandboxProfile";
 import { buildSkillSandboxProfile } from "./skillSandboxProfile";
 
@@ -28,23 +30,24 @@ export type SkillScriptRunner = (
   input: RunSkillScriptInput
 ) => Promise<{ stdout: string; stderr: string }>;
 
-interface SandboxSpawnOptions extends SpawnOptionsWithoutStdio {
+interface SandboxSpawnOptions extends SpawnOptions {
   cwd: string;
   detached: true;
   env: typeof SKILL_SCRIPT_ENVIRONMENT;
   shell: false;
-  stdio: ["pipe", "pipe", "pipe"];
+  stdio: ["pipe", "pipe", "pipe", number];
 }
 
-type SpawnSandbox = (
+type SpawnImpl = (
+  command: typeof SANDBOX_EXECUTABLE,
   args: readonly string[],
   options: SandboxSpawnOptions
-) => ChildProcessWithoutNullStreams;
+) => ChildProcess;
 
 export interface SkillScriptRunnerOptions {
   forceKillDelayMs?: number;
   sandboxExists?: () => boolean;
-  spawnSandbox?: SpawnSandbox;
+  spawnImpl?: SpawnImpl;
 }
 
 interface PathIdentity {
@@ -62,12 +65,12 @@ export function createSkillScriptRunner(
 ): SkillScriptRunner {
   const forceKillDelayMs = options.forceKillDelayMs ?? FORCE_KILL_DELAY_MS;
   const sandboxExists = options.sandboxExists ?? (() => fs.existsSync(SANDBOX_EXECUTABLE));
-  const spawnSandbox: SpawnSandbox = options.spawnSandbox
-    ?? ((args, spawnOptions) => spawn(SANDBOX_EXECUTABLE, [...args], spawnOptions));
+  const spawnImpl: SpawnImpl = options.spawnImpl
+    ?? ((command, args, spawnOptions) => spawn(command, [...args], spawnOptions));
   if (!Number.isInteger(forceKillDelayMs) || forceKillDelayMs < 1) {
     throw new Error("Skill 脚本执行失败");
   }
-  return (input) => runScript(input, forceKillDelayMs, sandboxExists, spawnSandbox);
+  return (input) => runScript(input, forceKillDelayMs, sandboxExists, spawnImpl);
 }
 
 export const runSkillScript = createSkillScriptRunner();
@@ -76,7 +79,7 @@ function runScript(
   input: RunSkillScriptInput,
   forceKillDelayMs: number,
   sandboxExists: () => boolean,
-  spawnSandbox: SpawnSandbox
+  spawnImpl: SpawnImpl
 ): Promise<{ stdout: string; stderr: string }> {
   if (input.signal?.aborted) return Promise.reject(scriptError("cancelled"));
   if (!sandboxExists()) return Promise.reject(sandboxUnavailableError());
@@ -86,53 +89,84 @@ function runScript(
     return Promise.reject(scriptError("failed"));
   }
 
-  let identities: PathIdentity[];
+  let rootIdentities: PathIdentity[];
+  let scriptIdentity: PathIdentity;
   let canonicalInput: SkillSandboxProfileInput;
   let profile: string;
   try {
+    const projectRoot = captureIdentity(input.projectRoot, "项目目录不允许使用符号链接");
     const skillRoot = captureIdentity(
       input.skillRoot,
       "Skill 安装目录不允许使用符号链接"
     );
-    const scriptPath = captureIdentity(input.scriptPath, "Skill 脚本路径越界");
+    scriptIdentity = captureIdentity(input.scriptPath, "Skill 脚本路径越界");
     const workingCopyPath = captureIdentity(
       input.workingCopyPath,
       "媒体工作副本不允许使用符号链接"
     );
-    const outputRoot = input.outputRoot === null
+    const mediaRoot = captureIdentity(
+      path.join(projectRoot.canonicalPath, "media"),
+      "媒体工作副本路径越界"
+    );
+    const trustedOutputRoot = input.outputDirectory === null
       ? null
-      : captureIdentity(input.outputRoot, "Skill 输出目录越界");
+      : captureIdentity(
+        path.join(projectRoot.canonicalPath, "analysis", "skill-runs"),
+        "Skill 输出目录越界"
+      );
     const outputDirectory = input.outputDirectory === null
       ? null
       : captureIdentity(input.outputDirectory, "Skill 输出目录越界");
-    identities = [skillRoot, scriptPath, workingCopyPath];
-    if (outputRoot !== null) identities.push(outputRoot);
-    if (outputDirectory !== null) identities.push(outputDirectory);
+    rootIdentities = [projectRoot, skillRoot, mediaRoot, workingCopyPath];
+    if (trustedOutputRoot !== null) rootIdentities.push(trustedOutputRoot);
+    if (outputDirectory !== null) rootIdentities.push(outputDirectory);
     canonicalInput = {
+      projectRoot: projectRoot.canonicalPath,
       skillRoot: skillRoot.canonicalPath,
-      scriptPath: scriptPath.canonicalPath,
+      scriptPath: scriptIdentity.canonicalPath,
       workingCopyPath: workingCopyPath.canonicalPath,
-      outputRoot: outputRoot?.canonicalPath ?? null,
       outputDirectory: outputDirectory?.canonicalPath ?? null,
       allowNetwork: input.allowNetwork
     };
     profile = buildSkillSandboxProfile(canonicalInput);
-    for (const identity of identities) revalidateIdentity(identity);
+    for (const identity of rootIdentities) revalidateIdentity(identity);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+
+  let scriptFd: number;
+  try {
+    scriptFd = openVerifiedScript(scriptIdentity);
   } catch (error) {
     return Promise.reject(error);
   }
 
   return new Promise((resolve, reject) => {
-    const child = spawnSandbox(
-      ["-p", profile, "/bin/sh", canonicalInput.scriptPath],
-      {
-        cwd: canonicalInput.skillRoot,
-        detached: true,
-        env: SKILL_SCRIPT_ENVIRONMENT,
-        shell: false,
-        stdio: ["pipe", "pipe", "pipe"]
-      }
-    );
+    let spawnedChild: ChildProcess;
+    try {
+      spawnedChild = spawnImpl(
+        SANDBOX_EXECUTABLE,
+        ["-p", profile, "/bin/sh", "/dev/fd/3"],
+        {
+          cwd: canonicalInput.skillRoot,
+          detached: true,
+          env: SKILL_SCRIPT_ENVIRONMENT,
+          shell: false,
+          stdio: ["pipe", "pipe", "pipe", scriptFd]
+        }
+      );
+    } catch {
+      fs.closeSync(scriptFd);
+      reject(scriptError("failed"));
+      return;
+    }
+    fs.closeSync(scriptFd);
+    if (!hasPipedStdio(spawnedChild)) {
+      spawnedChild.kill("SIGKILL");
+      reject(scriptError("failed"));
+      return;
+    }
+    const child = spawnedChild;
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
     let outputBytes = 0;
@@ -262,29 +296,59 @@ function runScript(
 }
 
 function captureIdentity(originalPath: string, symlinkMessage: string): PathIdentity {
-  if (fs.lstatSync(originalPath).isSymbolicLink()) throw new Error(symlinkMessage);
-  const canonicalPath = fs.realpathSync(originalPath);
-  const stats = fs.statSync(canonicalPath);
-  return {
-    originalPath,
-    canonicalPath,
-    device: stats.dev,
-    inode: stats.ino,
-    symlinkMessage
-  };
+  try {
+    if (fs.lstatSync(originalPath).isSymbolicLink()) throw new Error(symlinkMessage);
+    const canonicalPath = fs.realpathSync(originalPath);
+    const stats = fs.statSync(canonicalPath);
+    return {
+      originalPath,
+      canonicalPath,
+      device: stats.dev,
+      inode: stats.ino,
+      symlinkMessage
+    };
+  } catch {
+    throw new Error(symlinkMessage);
+  }
 }
 
 function revalidateIdentity(identity: PathIdentity): void {
-  if (fs.lstatSync(identity.originalPath).isSymbolicLink()) {
+  try {
+    if (fs.lstatSync(identity.originalPath).isSymbolicLink()) {
+      throw new Error(identity.symlinkMessage);
+    }
+    if (fs.realpathSync(identity.originalPath) !== identity.canonicalPath) {
+      throw new Error(identity.symlinkMessage);
+    }
+    const stats = fs.statSync(identity.canonicalPath);
+    if (stats.dev !== identity.device || stats.ino !== identity.inode) {
+      throw new Error(identity.symlinkMessage);
+    }
+  } catch {
     throw new Error(identity.symlinkMessage);
   }
-  if (fs.realpathSync(identity.originalPath) !== identity.canonicalPath) {
-    throw new Error(identity.symlinkMessage);
+}
+
+function openVerifiedScript(identity: PathIdentity): number {
+  revalidateIdentity(identity);
+  const descriptor = fs.openSync(
+    identity.canonicalPath,
+    fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW
+  );
+  try {
+    const stats = fs.fstatSync(descriptor);
+    if (!stats.isFile() || stats.dev !== identity.device || stats.ino !== identity.inode) {
+      throw new Error(identity.symlinkMessage);
+    }
+    return descriptor;
+  } catch (error) {
+    fs.closeSync(descriptor);
+    throw error;
   }
-  const stats = fs.statSync(identity.canonicalPath);
-  if (stats.dev !== identity.device || stats.ino !== identity.inode) {
-    throw new Error(identity.symlinkMessage);
-  }
+}
+
+function hasPipedStdio(child: ChildProcess): child is ChildProcessWithoutNullStreams {
+  return child.stdin !== null && child.stdout !== null && child.stderr !== null;
 }
 
 function scriptError(reason: TerminationReason): Error {

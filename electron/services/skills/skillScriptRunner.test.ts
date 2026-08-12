@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createSkillScriptRunner,
   type RunSkillScriptInput
@@ -12,18 +12,19 @@ import {
 const describeOnMac = process.platform === "darwin" ? describe : describe.skip;
 
 let tempRoot: string;
+let projectRoot: string;
 let skillRoot: string;
 let scriptPath: string;
 let workingCopyPath: string;
-let outputRoot: string;
 let outputDirectory: string;
 
 beforeEach(() => {
   tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vibcut-script-runner-")));
-  skillRoot = path.join(tempRoot, "skill");
+  projectRoot = path.join(tempRoot, "project");
+  skillRoot = path.join(tempRoot, "installed-skill");
   scriptPath = path.join(skillRoot, "scripts", "analyze.sh");
-  workingCopyPath = path.join(tempRoot, "media", "working-copy.mp4");
-  outputRoot = path.join(tempRoot, "analysis", "skill-runs");
+  workingCopyPath = path.join(projectRoot, "media", "working-copy.mp4");
+  const outputRoot = path.join(projectRoot, "analysis", "skill-runs");
   outputDirectory = path.join(outputRoot, "invocation-1");
   fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
   fs.mkdirSync(path.dirname(workingCopyPath), { recursive: true });
@@ -97,14 +98,14 @@ fi
     const resultPath = path.join(outputDirectory, "result.txt");
     writeScript(`printf '%s' 'ok' > ${shellLiteral(resultPath)}\n`);
 
-    await expect(createSkillScriptRunner()(validInput({ outputRoot, outputDirectory })))
+    await expect(createSkillScriptRunner()(validInput({ outputDirectory })))
       .resolves.toEqual({ stdout: "", stderr: "" });
     expect(fs.readFileSync(resultPath, "utf8")).toBe("ok");
   });
 
   it.each([
     ["Skill root", () => path.join(skillRoot, "forbidden-result.txt")],
-    ["Skill ancestor", () => path.join(path.dirname(skillRoot), "forbidden-result.txt")],
+    ["Skill ancestor", () => path.join(skillRoot, "..", "forbidden-result.txt")],
     ["working-copy parent", () => path.join(path.dirname(workingCopyPath), "forbidden-result.txt")],
     ["arbitrary external directory", () => path.join(tempRoot, "external", "forbidden-result.txt")]
   ])("denies writes to %s", async (_label, getOutsidePath) => {
@@ -112,9 +113,26 @@ fi
     fs.mkdirSync(path.dirname(outsidePath), { recursive: true });
     writeScript(`printf '%s' 'no' > ${shellLiteral(outsidePath)}\n`);
 
-    await expect(createSkillScriptRunner()(validInput({ outputRoot, outputDirectory })))
+    await expect(createSkillScriptRunner()(validInput({ outputDirectory })))
       .rejects.toThrow("Skill 脚本执行失败");
     expect(fs.existsSync(outsidePath)).toBe(false);
+  });
+
+  it("rejects an external project root and output directory", async () => {
+    const externalProjectRoot = path.join(tempRoot, "external-project");
+    const externalOutput = path.join(
+      externalProjectRoot,
+      "analysis",
+      "skill-runs",
+      "invocation-1"
+    );
+    fs.mkdirSync(externalOutput, { recursive: true });
+    writeScript("exit 0\n");
+
+    await expect(createSkillScriptRunner()(validInput({
+      projectRoot: externalProjectRoot,
+      outputDirectory: externalOutput
+    }))).rejects.toThrow("媒体工作副本路径越界");
   });
 
   it("denies network access by default", async () => {
@@ -166,36 +184,38 @@ fi
     const unusableSandbox = path.join(tempRoot, "unusable-sandbox");
     fs.writeFileSync(unusableSandbox, "not executable");
     fs.chmodSync(unusableSandbox, 0o600);
+    let observedCommand = "";
     const run = createSkillScriptRunner({
-      spawnSandbox: (args, options) => {
+      spawnImpl: (command, args, options) => {
+        observedCommand = command;
         return spawn(unusableSandbox, args, options);
       }
     });
 
     await expect(run(validInput()))
       .rejects.toThrow("Skill 脚本执行失败");
+    expect(observedCommand).toBe("/usr/bin/sandbox-exec");
   });
 
-  it("rejects entrypoint replacement between validation and spawn", async () => {
+  it("executes the opened script fd when the entrypoint path is replaced before spawn", async () => {
     writeScript("printf '%s' 'original'\n");
-    const replacement = path.join(tempRoot, "replacement.sh");
-    fs.writeFileSync(replacement, "#!/bin/sh\nprintf '%s' 'replacement'\n");
-    const originalLstat = fs.lstatSync.bind(fs);
-    let scriptChecks = 0;
-    const lstatSpy = vi.spyOn(fs, "lstatSync").mockImplementation((candidate, options) => {
-      if (candidate === scriptPath && ++scriptChecks === 2) {
-        fs.rmSync(scriptPath);
-        fs.symlinkSync(replacement, scriptPath);
+    const openedScript = path.join(tempRoot, "opened-script.sh");
+    let observedCommand = "";
+    let observedArgs: readonly string[] = [];
+    const run = createSkillScriptRunner({
+      spawnImpl: (command, args, options) => {
+        observedCommand = command;
+        observedArgs = args;
+        fs.renameSync(scriptPath, openedScript);
+        fs.writeFileSync(scriptPath, "#!/bin/sh\nprintf '%s' 'replacement'\n");
+        return spawn(command, args, options);
       }
-      return originalLstat(candidate, options as never);
     });
 
-    try {
-      await expect(createSkillScriptRunner()(validInput()))
-        .rejects.toThrow("Skill 脚本路径越界");
-    } finally {
-      lstatSpy.mockRestore();
-    }
+    await expect(run(validInput())).resolves.toEqual({ stdout: "original", stderr: "" });
+    expect(observedCommand).toBe("/usr/bin/sandbox-exec");
+    expect(observedArgs).toContain("/dev/fd/3");
+    expect(observedArgs).not.toContain(scriptPath);
   });
 
   it("times out and terminates a long-running script", async () => {
@@ -243,7 +263,6 @@ while :; do :; done
 `);
     const controller = new AbortController();
     const operation = observe(createSkillScriptRunner({ forceKillDelayMs: 40 })(validInput({
-      outputRoot,
       outputDirectory,
       signal: controller.signal
     })));
@@ -279,7 +298,6 @@ while :; do :; done
 `);
     const controller = new AbortController();
     const operation = observe(createSkillScriptRunner({ forceKillDelayMs: 40 })(validInput({
-      outputRoot,
       outputDirectory,
       signal: controller.signal
     })));
@@ -312,7 +330,6 @@ printf '%s' "$!" > ${shellLiteral(childPidPath)}
 exit 0
 `);
     const operation = createSkillScriptRunner({ forceKillDelayMs: 40 })(validInput({
-      outputRoot,
       outputDirectory
     }));
     let childPid: number | null = null;
@@ -331,10 +348,10 @@ exit 0
 
 function validInput(overrides: Partial<RunSkillScriptInput> = {}): RunSkillScriptInput {
   return {
+    projectRoot,
     skillRoot,
     scriptPath,
     workingCopyPath,
-    outputRoot: null,
     outputDirectory: null,
     allowNetwork: false,
     stdin: "{}",
