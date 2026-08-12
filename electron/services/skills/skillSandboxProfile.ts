@@ -65,7 +65,7 @@ export function buildSkillSandboxProfile(input: SkillSandboxProfileInput): strin
     ? null
     : canonicalPath(input.outputDirectory, "Skill 输出目录越界");
 
-  assertWritablePath(trustedOutputRoot, outputDirectory, skillRoot, workingCopyPath);
+  assertWritablePath(projectRoot, trustedOutputRoot, outputDirectory, skillRoot, workingCopyPath);
 
   const approvedReadPaths = [skillRoot, workingCopyPath];
   const metadataPaths = uniquePaths([
@@ -119,12 +119,17 @@ export function buildSkillSandboxProfile(input: SkillSandboxProfileInput): strin
 }
 
 function assertWritablePath(
+  projectRoot: string,
   trustedOutputRoot: string | null,
   outputDirectory: string | null,
   skillRoot: string,
   workingCopyPath: string
 ): void {
   if (trustedOutputRoot === null || outputDirectory === null) return;
+  if (!isStrictInside(projectRoot, trustedOutputRoot)
+    || !isStrictInside(projectRoot, outputDirectory)) {
+    throw new Error("Skill 输出目录越界");
+  }
   if (!isStrictInside(trustedOutputRoot, outputDirectory)) throw new Error("Skill 输出目录越界");
   for (const writablePath of [trustedOutputRoot, outputDirectory]) {
     if (pathsOverlap(writablePath, skillRoot) || pathsOverlap(writablePath, workingCopyPath)) {

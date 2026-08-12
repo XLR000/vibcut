@@ -14,8 +14,9 @@ import {
   transcriptSegments,
   transcripts
 } from "../../db/schema";
+import { SkillPermissionService } from "./skillPermissionService";
 import { SkillExecutionService } from "./skillExecutionService";
-import type { SkillScriptRunner } from "./skillScriptRunner";
+import { createSkillScriptRunner, type SkillScriptRunner } from "./skillScriptRunner";
 
 let tempDir: string;
 let projectRoot: string;
@@ -147,6 +148,31 @@ describe("SkillExecutionService", () => {
     expect(fs.existsSync(path.join(outsideRoot, "skill-runs", "invocation-1"))).toBe(false);
   });
 
+  it("has the runner reject a post-service output-root symlink replacement before spawn", async () => {
+    setPermissions(["write_project_files"]);
+    const outsideRoot = path.join(tempDir, "outside");
+    const outsideOutput = path.join(outsideRoot, "skill-runs", "invocation-1");
+    fs.mkdirSync(outsideOutput, { recursive: true });
+    const displacedAnalysis = path.join(tempDir, "displaced-analysis");
+    let spawned = false;
+    const runnerPreflight = createSkillScriptRunner({
+      spawnImpl: () => {
+        spawned = true;
+        throw new Error("spawn must not run");
+      }
+    });
+    const raceRunner: SkillScriptRunner = async (runnerInput) => {
+      fs.renameSync(path.join(projectRoot, "analysis"), displacedAnalysis);
+      fs.symlinkSync(outsideRoot, path.join(projectRoot, "analysis"));
+      return runnerPreflight(runnerInput);
+    };
+    const service = new SkillExecutionService({ database, runner: raceRunner });
+
+    await expect(service.execute(input())).rejects.toThrow("Skill 输出目录越界");
+    expect(spawned).toBe(false);
+    expect(fs.readdirSync(outsideOutput)).toEqual([]);
+  });
+
   it("grants network access only for a declared network permission", async () => {
     setPermissions(["network"]);
     const networkRun = vi.fn<SkillScriptRunner>().mockResolvedValue({
@@ -160,6 +186,30 @@ describe("SkillExecutionService", () => {
     expect(networkRun.mock.calls[0][0].allowNetwork).toBe(true);
   });
 
+  it("grants network access for external API permission", async () => {
+    setPermissions(["external_api"]);
+    const externalApiRun = vi.fn<SkillScriptRunner>().mockResolvedValue({
+      stdout: JSON.stringify({ schemaVersion: 1, analysisContext: "动态规则" }),
+      stderr: ""
+    });
+    const service = new SkillExecutionService({ database, runner: externalApiRun });
+
+    await service.execute(input());
+
+    expect(externalApiRun.mock.calls[0][0].allowNetwork).toBe(true);
+  });
+
+  it("rejects an invocation ID path traversal without creating a sibling output directory", async () => {
+    setPermissions(["write_project_files"]);
+    database.db.update(skillInvocations).set({ id: "../outside" })
+      .where(eq(skillInvocations.id, "invocation-1")).run();
+    const service = new SkillExecutionService({ database, runner: run });
+
+    await expect(service.execute(input())).rejects.toThrow("Skill 调用上下文不一致");
+    expect(run).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(projectRoot, "analysis", "outside"))).toBe(false);
+  });
+
   it("persists a safe execution error when script output is invalid", async () => {
     const invalidOutputRun = vi.fn<SkillScriptRunner>().mockResolvedValue({ stdout: "not-json", stderr: "" });
     const invalidOutputService = new SkillExecutionService({ database, runner: invalidOutputRun });
@@ -167,6 +217,21 @@ describe("SkillExecutionService", () => {
     await expect(invalidOutputService.execute(input())).rejects.toThrow("输出不是有效 JSON");
     expect(database.db.select().from(skillInvocations).get()?.scriptOutputJson).toBeNull();
     expect(database.db.select().from(skillInvocations).get()?.scriptError).toContain("输出不是有效 JSON");
+  });
+
+  it("persists and summarizes unknown runner failures as a generic safe message", async () => {
+    const leaked = "Skill /Users/alice/private API_KEY=secret";
+    const leakingRunner = vi.fn<SkillScriptRunner>().mockRejectedValue(new Error(leaked));
+    const service = new SkillExecutionService({ database, runner: leakingRunner });
+
+    await expect(service.execute(input())).rejects.toThrow("Skill 脚本执行失败");
+
+    const invocation = database.db.select().from(skillInvocations).get()!;
+    const summary = new SkillPermissionService(database).getForRun("run-1");
+    expect(invocation.scriptError).toBe("Skill 脚本执行失败");
+    expect(summary?.scriptError).toBe("Skill 脚本执行失败");
+    expect(JSON.stringify({ invocation, summary })).not.toContain("/Users/alice");
+    expect(JSON.stringify({ invocation, summary })).not.toContain("API_KEY=secret");
   });
 });
 

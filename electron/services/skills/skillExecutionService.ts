@@ -13,6 +13,7 @@ import {
 } from "../../db/schema";
 import {
   parseSkillScriptOutput,
+  sanitizeSkillScriptError,
   serializeSkillScriptInput,
   SKILL_SCRIPT_ENTRYPOINT,
   type SkillScriptInputV1,
@@ -88,6 +89,7 @@ export class SkillExecutionService {
       const outputDirectory = permissions.includes("write_project_files")
         ? createOutputDirectory(projectRoot, invocation.id)
         : null;
+      if (outputDirectory !== null) revalidateOutputDirectory(projectRoot, outputDirectory);
       const payload: SkillScriptInputV1 = {
         schemaVersion: 1,
         invocationId: invocation.id,
@@ -117,12 +119,13 @@ export class SkillExecutionService {
       }).where(eq(skillInvocations.id, invocation.id)).run();
       return result;
     } catch (error) {
+      const scriptError = sanitizeSkillScriptError(error);
       this.options.database.db.update(skillInvocations).set({
         scriptOutputJson: null,
-        scriptError: safeErrorMessage(error),
+        scriptError,
         updatedAt: this.now()
       }).where(eq(skillInvocations.id, invocation.id)).run();
-      throw error;
+      throw new Error(scriptError);
     }
   }
 }
@@ -183,19 +186,32 @@ function ensureSafeProjectDirectory(projectRoot: string, parent: string, name: s
   return canonicalDirectory;
 }
 
+function revalidateOutputDirectory(projectRoot: string, outputDirectory: string): void {
+  const analysisDirectory = requireSafeProjectDirectory(projectRoot, projectRoot, "analysis");
+  const outputRoot = requireSafeProjectDirectory(projectRoot, analysisDirectory, "skill-runs");
+  const invocationDirectory = requireSafeProjectDirectory(
+    projectRoot,
+    outputRoot,
+    path.basename(outputDirectory)
+  );
+  if (invocationDirectory !== outputDirectory) throw new Error("Skill 调用上下文不一致");
+}
+
+function requireSafeProjectDirectory(projectRoot: string, parent: string, name: string): string {
+  const candidate = path.join(parent, name);
+  if (!isStrictInside(parent, candidate) || !isStrictInside(projectRoot, candidate)) {
+    throw new Error("Skill 调用上下文不一致");
+  }
+  const stats = fs.lstatSync(candidate);
+  if (!stats.isDirectory() || stats.isSymbolicLink()) throw new Error("Skill 调用上下文不一致");
+  const canonicalDirectory = canonicalPath(candidate, "Skill 调用上下文不一致");
+  if (!isStrictInside(parent, canonicalDirectory) || !isStrictInside(projectRoot, canonicalDirectory)) {
+    throw new Error("Skill 调用上下文不一致");
+  }
+  return canonicalDirectory;
+}
+
 function isStrictInside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
-}
-
-function safeErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : "Skill 脚本执行失败";
-  const safe = message.startsWith("Skill ")
-    || message.startsWith("当前 macOS")
-    || message === "尚未获得本次执行授权"
-    || message === "媒体工作副本路径越界"
-    || message === "项目目录不允许使用符号链接"
-    ? message
-    : "Skill 脚本执行失败";
-  return safe.slice(0, 4_000);
 }

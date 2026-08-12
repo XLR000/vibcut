@@ -17,7 +17,7 @@ import {
   type SkillInvocationRow
 } from "../../db/schema";
 import { createDeclaredFileAccesses, resolveInvocationFileAccesses } from "./skillFileAccess";
-import { parseSkillScriptOutput } from "./skillScriptContract";
+import { parseSkillScriptOutput, sanitizeSkillScriptError } from "./skillScriptContract";
 import type { SelectedSkill } from "./skillSelector";
 
 export class SkillPermissionService {
@@ -160,7 +160,7 @@ export class SkillPermissionService {
       blockedActions: parseJson<SkillBlockedAction[]>(row.blockedActionsJson, []),
       permissionGranted: row.permissionGranted === null ? null : row.permissionGranted === 1,
       scriptExecuted: hasValidatedScriptOutput(row.scriptOutputJson),
-      scriptError: row.scriptError,
+      scriptError: row.scriptError === null ? null : sanitizeSkillScriptError(new Error(row.scriptError)),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt
     };

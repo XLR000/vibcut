@@ -94,6 +94,20 @@ describe("Skill sandbox profile", () => {
     })).toThrow("Skill 输出目录越界");
   });
 
+  it("rejects an output path whose trusted root resolves outside the project", () => {
+    const outsideRoot = path.join(tempRoot, "outside");
+    const outsideOutput = path.join(outsideRoot, "skill-runs", "invocation-1");
+    fs.mkdirSync(outsideOutput, { recursive: true });
+    fs.rmSync(path.join(paths.projectRoot, "analysis"), { recursive: true });
+    fs.symlinkSync(outsideRoot, path.join(paths.projectRoot, "analysis"));
+
+    expect(() => buildSkillSandboxProfile({
+      ...paths,
+      outputDirectory: paths.outputDirectory,
+      allowNetwork: false
+    })).toThrow("Skill 输出目录越界");
+  });
+
   it("rejects a caller-selected external project root", () => {
     const externalProjectRoot = path.join(tempRoot, "external-project");
     fs.mkdirSync(path.join(externalProjectRoot, "analysis", "skill-runs"), { recursive: true });

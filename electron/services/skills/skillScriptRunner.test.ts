@@ -135,6 +135,25 @@ fi
     }))).rejects.toThrow("媒体工作副本路径越界");
   });
 
+  it("does not spawn when a trusted output root resolves outside the project", async () => {
+    const outsideRoot = path.join(tempRoot, "outside");
+    const outsideOutput = path.join(outsideRoot, "skill-runs", "invocation-1");
+    fs.mkdirSync(outsideOutput, { recursive: true });
+    fs.rmSync(path.join(projectRoot, "analysis"), { recursive: true });
+    fs.symlinkSync(outsideRoot, path.join(projectRoot, "analysis"));
+    writeScript("exit 0\n");
+    let spawned = false;
+    const run = createSkillScriptRunner({
+      spawnImpl: () => {
+        spawned = true;
+        throw new Error("spawn must not run");
+      }
+    });
+
+    await expect(run(validInput({ outputDirectory }))).rejects.toThrow("Skill 输出目录越界");
+    expect(spawned).toBe(false);
+  });
+
   it("denies network access by default", async () => {
     const server = net.createServer((socket) => socket.destroy());
     await new Promise<void>((resolve, reject) => {

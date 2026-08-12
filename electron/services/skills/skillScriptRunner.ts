@@ -117,6 +117,12 @@ function runScript(
     const outputDirectory = input.outputDirectory === null
       ? null
       : captureIdentity(input.outputDirectory, "Skill 输出目录越界");
+    if ((trustedOutputRoot !== null && !isStrictInside(projectRoot.canonicalPath, trustedOutputRoot.canonicalPath))
+      || (outputDirectory !== null && !isStrictInside(projectRoot.canonicalPath, outputDirectory.canonicalPath))
+      || (trustedOutputRoot !== null && outputDirectory !== null
+        && !isStrictInside(trustedOutputRoot.canonicalPath, outputDirectory.canonicalPath))) {
+      throw new Error("Skill 输出目录越界");
+    }
     rootIdentities = [projectRoot, skillRoot, mediaRoot, workingCopyPath];
     if (trustedOutputRoot !== null) rootIdentities.push(trustedOutputRoot);
     if (outputDirectory !== null) rootIdentities.push(outputDirectory);
@@ -327,6 +333,11 @@ function revalidateIdentity(identity: PathIdentity): void {
   } catch {
     throw new Error(identity.symlinkMessage);
   }
+}
+
+function isStrictInside(root: string, candidate: string): boolean {
+  const relative = path.relative(root, candidate);
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
 function openVerifiedScript(identity: PathIdentity): number {
