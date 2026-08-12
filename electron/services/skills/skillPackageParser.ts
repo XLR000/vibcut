@@ -7,6 +7,7 @@ import type {
   SkillPermission,
   SkillSourceType
 } from "../../../src/shared/skills/types";
+import { SKILL_SCRIPT_ENTRYPOINT } from "./skillScriptContract";
 
 const MAX_ARCHIVE_BYTES = 20 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 50 * 1024 * 1024;
@@ -50,6 +51,9 @@ export function parseSkillSource(sourcePath: string, sourceType: SkillSourceType
     ? null
     : readText(manifest.version, "", 40, "Skill 版本");
   const scripts = [...files.entries()].filter(([file]) => file.startsWith("scripts/"));
+  if (scripts.length > 0 && !files.has(SKILL_SCRIPT_ENTRYPOINT)) {
+    throw new Error(`Skill 包缺少脚本入口：${SKILL_SCRIPT_ENTRYPOINT}`);
+  }
   const safety = inspectScripts(scripts, readDeclaredPermissions(manifest.permissions));
   return {
     name,

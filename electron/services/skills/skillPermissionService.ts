@@ -16,7 +16,12 @@ import {
   skillPackages,
   type SkillInvocationRow
 } from "../../db/schema";
-import { createDeclaredFileAccesses, resolveInvocationFileAccesses } from "./skillFileAccess";
+import {
+  createDeclaredFileAccesses,
+  normalizeInvocationFileAccesses,
+  resolveInvocationFileAccesses
+} from "./skillFileAccess";
+import { parseSkillScriptOutput, sanitizeSkillScriptError } from "./skillScriptContract";
 import type { SelectedSkill } from "./skillSelector";
 
 export class SkillPermissionService {
@@ -113,15 +118,6 @@ export class SkillPermissionService {
     return this.toSummary(this.require(invocationId));
   }
 
-  completeRun(runId: string, status: Extract<SkillInvocationStatus, "succeeded" | "failed" | "cancelled">): void {
-    const row = this.database.db.select().from(skillInvocations)
-      .where(eq(skillInvocations.runId, runId)).get();
-    if (!row || row.status === "denied" || row.status === "blocked") return;
-    const timestamp = this.now();
-    this.database.db.update(skillInvocations).set({ status, updatedAt: timestamp, endedAt: timestamp })
-      .where(eq(skillInvocations.id, row.id)).run();
-  }
-
   getContent(runId: string): string {
     return this.database.db.select({ content: skillInvocations.skillContent }).from(skillInvocations)
       .where(eq(skillInvocations.runId, runId)).get()?.content ?? "";
@@ -144,7 +140,7 @@ export class SkillPermissionService {
     const permissionSnapshot = parsePermissionSnapshot(row.permissionsJson);
     const fileAccesses = permissionSnapshot.legacy
       ? this.resolveLegacyFileAccesses(row, permissionSnapshot.permissions)
-      : permissionSnapshot.fileAccesses;
+      : normalizeInvocationFileAccesses(permissionSnapshot.fileAccesses);
     return {
       id: row.id,
       runId: row.runId,
@@ -158,6 +154,8 @@ export class SkillPermissionService {
       fileAccesses,
       blockedActions: parseJson<SkillBlockedAction[]>(row.blockedActionsJson, []),
       permissionGranted: row.permissionGranted === null ? null : row.permissionGranted === 1,
+      scriptExecuted: hasValidatedScriptOutput(row.scriptOutputJson),
+      scriptError: row.scriptError === null ? null : sanitizeSkillScriptError(new Error(row.scriptError)),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt
     };
@@ -177,6 +175,16 @@ export class SkillPermissionService {
       declared.push({ scope: "skill_package", mode: "execute", path: "scripts/*" });
     }
     return this.resolveFileAccesses(row.mediaAssetId, declared);
+  }
+}
+
+function hasValidatedScriptOutput(value: string | null): boolean {
+  if (value === null) return false;
+  try {
+    parseSkillScriptOutput(value);
+    return true;
+  } catch {
+    return false;
   }
 }
 

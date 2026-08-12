@@ -391,3 +391,20 @@ export function migrateProviderConfigColumns(sqlite: Database.Database): void {
     }
   }
 }
+
+export function migrateSkillInvocationColumns(sqlite: Database.Database): void {
+  const existingColumns = new Set(
+    (sqlite.prepare("PRAGMA table_info(skill_invocations)").all() as Array<{ name: string }>).map(
+      (column) => column.name
+    )
+  );
+
+  const missingColumns = [
+    ["script_output_json", "ALTER TABLE skill_invocations ADD COLUMN script_output_json TEXT"],
+    ["script_error", "ALTER TABLE skill_invocations ADD COLUMN script_error TEXT"]
+  ] as const;
+
+  for (const [columnName, statement] of missingColumns) {
+    if (!existingColumns.has(columnName)) sqlite.exec(statement);
+  }
+}

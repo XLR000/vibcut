@@ -201,6 +201,8 @@ export const skillInvocations = sqliteTable("skill_invocations", {
   permissionsJson: text("permissions_json").notNull(),
   blockedActionsJson: text("blocked_actions_json").notNull(),
   permissionGranted: integer("permission_granted"),
+  scriptOutputJson: text("script_output_json"),
+  scriptError: text("script_error"),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
   endedAt: integer("ended_at")

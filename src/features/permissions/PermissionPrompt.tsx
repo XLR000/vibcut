@@ -3,7 +3,7 @@ import type { SkillInvocationSummary, SkillPermission } from "../../shared/skill
 
 const LABELS: Record<SkillPermission, string> = {
   read_project_files: "读取当前项目副本",
-  write_project_files: "写入当前项目副本",
+  write_project_files: "写入本次 Skill 独立输出目录",
   network: "访问网络",
   external_api: "调用外部 API",
   shell: "执行 Shell 命令"

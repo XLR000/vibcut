@@ -22,7 +22,6 @@ export interface VibCutFixture {
   videoPath: string;
   subtitlePath: string;
   skillPath: string;
-  scriptMarkerPath: string;
   outputPath: string;
   testCredential: string;
   responses: MockResponsesServer;
@@ -35,7 +34,6 @@ interface FixturePaths {
   videoPath: string;
   subtitlePath: string;
   skillPath: string;
-  scriptMarkerPath: string;
   outputPath: string;
 }
 
@@ -153,7 +151,6 @@ function createFixtures(root: string): FixturePaths {
   const videoPath = path.join(sourceDir, "speech.mp4");
   const subtitlePath = path.join(sourceDir, "speech.srt");
   const outputPath = path.join(root, "vibcut-e2e-output.mp4");
-  const scriptMarkerPath = path.join(root, "script-executed.marker");
   execFileSync(ffmpeg.path, [
     "-hide_banner", "-loglevel", "error", "-y",
     "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=3",
@@ -167,13 +164,20 @@ function createFixtures(root: string): FixturePaths {
   const skillPath = path.join(root, "script-skill");
   fs.mkdirSync(path.join(skillPath, "scripts"), { recursive: true });
   fs.writeFileSync(path.join(skillPath, "SKILL.md"), [
-    "---", "name: E2E 脚本节奏", "description: 使用脚本检查口播节奏", "version: 1.0.0", "---",
+    "---", "name: E2E 脚本节奏", "description: 使用脚本检查口播节奏", "version: 1.0.0",
+    "permissions: [write_project_files]", "---",
     "# E2E 脚本节奏", "", "保留核心观点。", ""
   ].join("\n"), "utf8");
   fs.writeFileSync(
     path.join(skillPath, "scripts", "analyze.sh"),
-    `#!/bin/sh\nprintf executed > '${scriptMarkerPath}'\n`,
+    [
+      "#!/bin/sh",
+      "read -r payload",
+      "test -n \"$payload\" || exit 9",
+      "printf '%s' '{\"schemaVersion\":1,\"analysisContext\":\"E2E_SCRIPT_EXECUTED\"}'",
+      ""
+    ].join("\n"),
     "utf8"
   );
-  return { videoPath, subtitlePath, skillPath, scriptMarkerPath, outputPath };
+  return { videoPath, subtitlePath, skillPath, outputPath };
 }

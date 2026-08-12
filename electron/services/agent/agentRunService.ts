@@ -17,6 +17,8 @@ import type { TranscriptService } from "../transcriptService";
 import type { AgentRuntime } from "./agentRuntime";
 import type { SkillSelector, SelectedSkill } from "../skills/skillSelector";
 import type { SkillPermissionService } from "../skills/skillPermissionService";
+import type { SkillExecutionService } from "../skills/skillExecutionService";
+import type { SkillScriptOutputV1 } from "../skills/skillScriptContract";
 import { AgentRunRepository } from "./agentRunRepository";
 
 const DEFAULT_ANALYSIS_TIMEOUT_MS = 15 * 60 * 1_000;
@@ -31,6 +33,7 @@ export interface AgentRunServiceOptions {
   runtime: Pick<AgentRuntime, "analyze">;
   skillSelector?: Pick<SkillSelector, "select">;
   skillPermissions?: SkillPermissionService;
+  skillExecution?: Pick<SkillExecutionService, "execute">;
   now?: () => number;
   idFactory?: () => string;
   timeoutMs?: number;
@@ -54,6 +57,7 @@ export class AgentRunService {
       appDataDir: "",
       database: options.database
     });
+    this.runs.reconcileTerminalInvocations(this.now());
     this.restoreInterruptedRuns();
   }
 
@@ -168,17 +172,34 @@ export class AgentRunService {
         this.updateRun(run.id, { status: "awaiting_permission", errorMessage: null });
         return;
       }
-      this.completeStep(run, "skill", skillStepMessage(invocation?.triggerType, run.skillName));
+      const staticSkillRules = this.options.skillPermissions?.getContent(run.id) ?? "";
+      let scriptOutput: SkillScriptOutputV1 | null = null;
+      if (invocation?.permissionGranted) {
+        if (!this.options.skillExecution) throw new Error("Skill 脚本执行服务未连接");
+        scriptOutput = await this.options.skillExecution.execute({
+          runId: run.id,
+          instruction: run.instruction,
+          transcript,
+          signal: controller.signal
+        });
+      }
+      const skillRules = [staticSkillRules, scriptOutput?.analysisContext]
+        .filter((value): value is string => Boolean(value))
+        .join("\n\n");
+      this.completeStep(
+        run,
+        "skill",
+        scriptOutput
+          ? `${skillStepMessage(invocation?.triggerType, run.skillName)}，脚本已执行`
+          : skillStepMessage(invocation?.triggerType, run.skillName)
+      );
       this.startStep(run, "analysis", "正在识别停顿、重复和冗余表达");
-      const skillContent = this.options.skillPermissions?.getContent(run.id) ?? "";
       const cloudAiEnabled = this.projects.getProject(run.projectId).settings.cloudAiEnabled;
       const result = await this.options.runtime.analyze({
         transcript,
-        instruction: skillContent
-          ? `${run.instruction}\n\n以下是本次选用的 Skill 规则：\n${skillContent}`
-          : run.instruction,
+        instruction: run.instruction,
         cloudAiEnabled,
-        skillRules: skillContent,
+        skillRules,
         provider: this.options.providerConfigService.getDefaultProvider(),
         signal: controller.signal
       });
@@ -234,10 +255,6 @@ export class AgentRunService {
     errorMessage: string | null
   ): void {
     this.runs.finish(run.id, status, errorMessage, this.now());
-    this.options.skillPermissions?.completeRun(
-      run.id,
-      status === "succeeded" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed"
-    );
     this.emitState(run);
   }
 

@@ -6,7 +6,12 @@ import type {
   GetAgentStateInput
 } from "../../../src/shared/agent/types";
 import type { AppDatabase } from "../../db/client";
-import { agentRuns, agentRunSteps, type AgentRunRow } from "../../db/schema";
+import {
+  agentRuns,
+  agentRunSteps,
+  skillInvocations,
+  type AgentRunRow
+} from "../../db/schema";
 
 const STEP_DEFINITIONS: Array<{ key: AgentStepKey; label: string }> = [
   { key: "transcript", label: "转写就绪" },
@@ -14,6 +19,8 @@ const STEP_DEFINITIONS: Array<{ key: AgentStepKey; label: string }> = [
   { key: "analysis", label: "分析字幕" },
   { key: "suggestions", label: "生成剪辑建议" }
 ];
+const TERMINAL_RUN_STATUSES = ["succeeded", "failed", "cancelled"] as const;
+const NONTERMINAL_INVOCATION_STATUSES = ["awaiting_permission", "running"] as const;
 
 export class AgentRunRepository {
   constructor(
@@ -141,6 +148,41 @@ export class AgentRunRepository {
         eq(agentRunSteps.runId, runId),
         inArray(agentRunSteps.status, ["queued", "running"])
       )).run();
+      transaction.update(skillInvocations).set({
+        status,
+        updatedAt: timestamp,
+        endedAt: timestamp
+      }).where(and(
+        eq(skillInvocations.runId, runId),
+        inArray(skillInvocations.status, NONTERMINAL_INVOCATION_STATUSES)
+      )).run();
+    });
+  }
+
+  reconcileTerminalInvocations(timestamp: number): void {
+    const orphaned = this.database.db.select({
+      runId: agentRuns.id,
+      status: agentRuns.status
+    }).from(agentRuns).innerJoin(
+      skillInvocations,
+      eq(skillInvocations.runId, agentRuns.id)
+    ).where(and(
+      inArray(agentRuns.status, TERMINAL_RUN_STATUSES),
+      inArray(skillInvocations.status, NONTERMINAL_INVOCATION_STATUSES)
+    )).all();
+    if (orphaned.length === 0) return;
+
+    this.database.db.transaction((transaction) => {
+      orphaned.forEach(({ runId, status }) => {
+        transaction.update(skillInvocations).set({
+          status: toInvocationTerminalStatus(status),
+          updatedAt: timestamp,
+          endedAt: timestamp
+        }).where(and(
+          eq(skillInvocations.runId, runId),
+          inArray(skillInvocations.status, NONTERMINAL_INVOCATION_STATUSES)
+        )).run();
+      });
     });
   }
 
@@ -150,4 +192,11 @@ export class AgentRunRepository {
       .orderBy(asc(agentRunSteps.position)).all();
     return { ...run, steps };
   }
+}
+
+function toInvocationTerminalStatus(
+  status: AgentRunStatus
+): Extract<AgentRunStatus, "succeeded" | "failed" | "cancelled"> {
+  if (status === "succeeded" || status === "failed" || status === "cancelled") return status;
+  throw new Error("Agent 终态不一致");
 }

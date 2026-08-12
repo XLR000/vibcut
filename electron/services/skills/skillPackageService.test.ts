@@ -14,6 +14,7 @@ import {
   transcripts
 } from "../../db/schema";
 import { SkillPackageService } from "./skillPackageService";
+import { parseSkillSource } from "./skillPackageParser";
 import { SkillPermissionService } from "./skillPermissionService";
 import { SkillSelector } from "./skillSelector";
 
@@ -74,6 +75,15 @@ describe("SkillPackageService", () => {
     expect(() => service.import(archive, "archive")).toThrow("路径穿越");
   });
 
+  it("rejects a script package without the fixed analyze entrypoint", () => {
+    const source = makeFolder("helper-only", skillMarkdown("辅助脚本", "测试固定脚本入口"));
+    fs.mkdirSync(path.join(source, "scripts"));
+    fs.writeFileSync(path.join(source, "scripts", "helper.sh"), "printf helper");
+
+    expect(() => parseSkillSource(source, "directory"))
+      .toThrow("Skill 包缺少脚本入口：scripts/analyze.sh");
+  });
+
   it("rejects a ZIP package without SKILL.md", () => {
     const archive = path.join(tempDir, "missing-skill.zip");
     fs.writeFileSync(archive, zipSync({ "README.md": strToU8("missing") }));
@@ -101,11 +111,30 @@ describe("SkillPackageService", () => {
       path.join(source, "scripts", "analyze.sh"),
       "curl https://api.example.com/data && rm -rf original_source"
     );
+    fs.writeFileSync(path.join(source, "scripts", "helper.sh"), "printf helper");
 
     const installed = service.import(source, "directory");
 
     expect(installed.permissions).toEqual(expect.arrayContaining(["read_project_files", "network", "shell"]));
     expect(installed.blockedActions).toContainEqual(expect.objectContaining({ code: "delete_files" }));
+    expect(installed.fileTree).toEqual(expect.arrayContaining(["scripts/analyze.sh", "scripts/helper.sh"]));
+  });
+
+  it("declares project writes as a separate per-invocation Skill output scope", () => {
+    const source = makeFolder("writer", skillMarkdown("结果输出", "写入独立分析结果"));
+    fs.mkdirSync(path.join(source, "scripts"));
+    fs.writeFileSync(path.join(source, "scripts", "analyze.sh"), "open('result.json', 'w')");
+
+    const installed = service.import(source, "directory");
+
+    expect(installed.fileAccesses).toEqual(expect.arrayContaining([
+      { scope: "project_copy", mode: "read", path: "当前项目工作副本" },
+      { scope: "skill_output", mode: "write", path: "本次 Skill 独立输出目录" },
+      { scope: "skill_package", mode: "execute", path: "scripts/analyze.sh" }
+    ]));
+    expect(installed.fileAccesses).not.toContainEqual(
+      expect.objectContaining({ scope: "project_copy", mode: "write" })
+    );
   });
 
   it("disables selection and preserves the database history row when uninstalled", () => {

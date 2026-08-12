@@ -24,11 +24,10 @@ export interface SkillBlockedAction {
   file: string;
 }
 
-export interface SkillFileAccess {
-  scope: "project_copy" | "skill_package";
-  mode: "read" | "write" | "execute";
-  path: string;
-}
+export type SkillFileAccess =
+  | { scope: "project_copy"; mode: "read"; path: string }
+  | { scope: "skill_output"; mode: "write"; path: string }
+  | { scope: "skill_package"; mode: "execute"; path: string };
 
 export interface InstalledSkillSummary {
   id: string;
@@ -63,6 +62,8 @@ export interface SkillInvocationSummary {
   fileAccesses: SkillFileAccess[];
   blockedActions: SkillBlockedAction[];
   permissionGranted: boolean | null;
+  scriptExecuted: boolean;
+  scriptError: string | null;
   createdAt: number;
   updatedAt: number;
 }

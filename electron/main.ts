@@ -34,8 +34,10 @@ import { WorkflowCoordinator } from "./services/workflowCoordinator";
 import { SubtitleTrackService } from "./services/subtitleTrackService";
 import { CropSettingsService } from "./services/cropSettingsService";
 import { SkillPackageService } from "./services/skills/skillPackageService";
+import { SkillExecutionService } from "./services/skills/skillExecutionService";
 import { SkillSelector } from "./services/skills/skillSelector";
 import { SkillPermissionService } from "./services/skills/skillPermissionService";
+import { createSkillScriptRunner } from "./services/skills/skillScriptRunner";
 import { ExportJobRepository } from "./services/export/exportJobRepository";
 import { FfmpegExportRenderer } from "./services/export/exportRenderer";
 import { ExportService } from "./services/export/exportService";
@@ -149,6 +151,10 @@ app.whenReady().then(async () => {
   const suggestionService = new SuggestionService(database);
   const skillPackageService = new SkillPackageService(database, appDataDir);
   const skillPermissionService = new SkillPermissionService(database);
+  const skillExecutionService = new SkillExecutionService({
+    database,
+    runner: createSkillScriptRunner()
+  });
   const agentRunService = new AgentRunService({
     database,
     projectService,
@@ -159,7 +165,8 @@ app.whenReady().then(async () => {
       resolveCredential: (providerId) => providerCredentialVault.read(providerId)
     })),
     skillSelector: new SkillSelector(skillPackageService),
-    skillPermissions: skillPermissionService
+    skillPermissions: skillPermissionService,
+    skillExecution: skillExecutionService
   });
   const transcriptionTaskQueue = new TranscriptionTaskQueue(database);
   const whisperRuntimeDir = path.join(appDataDir, "whisper");
