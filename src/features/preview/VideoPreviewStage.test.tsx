@@ -127,7 +127,10 @@ beforeEach(() => {
     },
     providers: {
       list: vi.fn(),
-      saveDefault: vi.fn()
+      configure: vi.fn(),
+      testConnection: vi.fn(),
+      clearCredential: vi.fn(),
+      refreshStatuses: vi.fn()
     }
   };
 });

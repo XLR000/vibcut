@@ -1,50 +1,78 @@
 import { useEffect } from "react";
-import { Check, KeyRound } from "lucide-react";
-import { getProviderLabel, getProviderStatusText, useProviderStore } from "./providerStore";
-import type { ProviderType } from "../../shared/providers/types";
+import type { ProviderPreset } from "../../shared/providers/types";
+import { CliProviderCard } from "./CliProviderCard";
+import { CloudPrivacySettings } from "./CloudPrivacySettings";
+import { ResponsesProviderForm } from "./ResponsesProviderForm";
+import { useProviderStore } from "./providerStore";
 
-const providerTypes: ProviderType[] = ["Codex", "ClaudeCode", "ThirdPartyAPI"];
+const RESPONSE_PRESETS = ["qwen-bailian", "custom-responses"] as const;
 
 export function ProviderSetupPanel() {
-  const { errorMessage, loadProviders, providers, saveDefaultProvider, status } =
-    useProviderStore();
+  const store = useProviderStore();
+  const busy = !["idle", "ready", "error"].includes(store.status);
 
   useEffect(() => {
-    if (status === "idle") void loadProviders();
-  }, [loadProviders, status]);
+    if (store.status === "idle") void store.refreshProviders();
+  }, [store.refreshProviders, store.status]);
+
+  const findPreset = (preset: ProviderPreset) =>
+    store.providers.find((provider) => provider.preset === preset);
 
   return (
     <section className="provider-setup" aria-label="Provider 设置">
-      <header>
-        <h2>Agent Runtime</h2>
-        {status === "saving" ? <span>保存中</span> : null}
+      <header className="provider-section-heading">
+        <div>
+          <p className="eyebrow">Agent Runtime</p>
+          <h2>Provider</h2>
+        </div>
+        <span className="provider-operation" aria-live="polite">
+          {getOperationText(store.status)}
+        </span>
       </header>
 
-      {errorMessage ? <p className="project-error">{errorMessage}</p> : null}
+      {store.errorMessage ? <p className="project-error" role="alert">{store.errorMessage}</p> : null}
 
       <div className="provider-options">
-        {providerTypes.map((providerType) => {
-          const provider = providers.find((item) => item.providerType === providerType);
-          const isDefault = provider?.isDefault ?? false;
-          const label = getProviderLabel(providerType);
-          const statusText = getProviderStatusText(provider?.authStatus ?? "not_configured");
-
-          return (
-            <button
-              aria-label={`${label} ${statusText}`}
-              className={isDefault ? "provider-option is-default" : "provider-option"}
-              disabled={status === "loading" || status === "saving"}
-              key={providerType}
-              onClick={() => void saveDefaultProvider({ providerType })}
-              type="button"
-            >
-              {isDefault ? <Check aria-hidden="true" size={16} /> : <KeyRound size={16} />}
-              <span>{label}</span>
-              <small>{statusText}</small>
-            </button>
-          );
-        })}
+        <CliProviderCard
+          busy={busy}
+          onRefresh={store.refreshProviders}
+          onSetDefault={store.configureProvider}
+          provider={findPreset("codex-cli")}
+          providerType="Codex"
+        />
+        <CliProviderCard
+          busy={busy}
+          onRefresh={store.refreshProviders}
+          onSetDefault={store.configureProvider}
+          provider={findPreset("claude-code-cli")}
+          providerType="ClaudeCode"
+        />
+        {RESPONSE_PRESETS.map((preset) => (
+          <ResponsesProviderForm
+            busy={busy}
+            key={preset}
+            onClear={store.clearCredential}
+            onConfigure={store.configureProvider}
+            onTest={store.testProvider}
+            preset={preset}
+            provider={findPreset(preset)}
+            status={store.status}
+          />
+        ))}
       </div>
+
+      <CloudPrivacySettings hasConnectedProvider={store.providers.some(
+        (provider) => provider.authStatus === "connected"
+      )} />
     </section>
   );
+}
+
+function getOperationText(status: ReturnType<typeof useProviderStore.getState>["status"]): string {
+  if (status === "loading") return "载入中";
+  if (status === "refreshing") return "检测中";
+  if (status === "saving") return "保存中";
+  if (status === "testing") return "测试中";
+  if (status === "clearing") return "清除中";
+  return "";
 }

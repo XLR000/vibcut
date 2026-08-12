@@ -5,6 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  createSyntheticCredential,
+  startMockResponsesServer,
+  type MockResponsesServer
+} from "./mock-responses-server";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const DEV_SERVER_URL = "http://127.0.0.1:4173";
@@ -13,6 +18,20 @@ export interface VibCutFixture {
   app: ElectronApplication;
   page: Page;
   root: string;
+  userDataDir: string;
+  videoPath: string;
+  subtitlePath: string;
+  skillPath: string;
+  scriptMarkerPath: string;
+  outputPath: string;
+  testCredential: string;
+  responses: MockResponsesServer;
+  logs: string[];
+  restart: () => Promise<void>;
+  stop: () => Promise<void>;
+}
+
+interface FixturePaths {
   videoPath: string;
   subtitlePath: string;
   skillPath: string;
@@ -23,23 +42,35 @@ export interface VibCutFixture {
 export const test = base.extend<{ vibcut: VibCutFixture }>({
   vibcut: async ({}, use) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibcut-e2e-"));
+    const userDataDir = path.join(root, "user-data");
     const paths = createFixtures(root);
-    const app = await electron.launch({
-      args: ["."],
-      cwd: PROJECT_ROOT,
-      env: {
-        ...process.env,
-        VIBCUT_DEV_SERVER_URL: DEV_SERVER_URL,
-        VIBCUT_USER_DATA_DIR: path.join(root, "user-data")
+    const testCredential = createSyntheticCredential();
+    const responses = await startMockResponsesServer(testCredential);
+    const logs: string[] = [];
+    let current = await launchIsolatedApp(userDataDir, logs);
+    const fixture: VibCutFixture = {
+      ...current,
+      root,
+      userDataDir,
+      ...paths,
+      testCredential,
+      responses,
+      logs,
+      restart: async () => {
+        await current.app.close();
+        current = await launchIsolatedApp(userDataDir, logs);
+        fixture.app = current.app;
+        fixture.page = current.page;
+      },
+      stop: async () => {
+        await current.app.close().catch(() => undefined);
       }
-    });
-    const page = await app.firstWindow();
-    await page.waitForLoadState("domcontentloaded");
-    await expect(page.getByRole("main", { name: "VibCut 工作台" })).toBeVisible();
+    };
     try {
-      await use({ app, page, root, ...paths });
+      await use(fixture);
     } finally {
-      await app.close().catch(() => undefined);
+      await current.app.close().catch(() => undefined);
+      await responses.close().catch(() => undefined);
       fs.rmSync(root, { recursive: true, force: true });
     }
   }
@@ -57,8 +88,11 @@ export async function prepareReadyProject(fixture: VibCutFixture): Promise<void>
   await expect(page.getByRole("button", { name: /建议.*条待复核/ })).toBeVisible();
   await expect(page.getByText("已生成建议", { exact: true })).toBeVisible();
   const executionTree = page.getByRole("region", { name: "执行流" });
-  await expect(executionTree).toContainText(/识别到 \d+ 处可复核内容/);
-  await expect(executionTree).toContainText(/已生成 \d+ 条建议/);
+  await expect(executionTree.getByText(
+    "使用本地规则（云 AI 已关闭）",
+    { exact: true }
+  )).toBeVisible();
+  await expect(executionTree.getByText("已生成 1 条建议", { exact: true })).toBeVisible();
 }
 
 export async function applyTimeline(page: Page): Promise<void> {
@@ -80,7 +114,40 @@ export async function setSaveDialog(app: ElectronApplication, filePath: string):
   }, filePath);
 }
 
-function createFixtures(root: string): Omit<VibCutFixture, "app" | "page" | "root"> {
+async function launchIsolatedApp(
+  userDataDir: string,
+  logs: string[]
+): Promise<{ app: ElectronApplication; page: Page }> {
+  const app = await electron.launch({
+    args: ["."],
+    cwd: PROJECT_ROOT,
+    env: {
+      ...process.env,
+      VIBCUT_DEV_SERVER_URL: DEV_SERVER_URL,
+      VIBCUT_USER_DATA_DIR: userDataDir
+    }
+  });
+  captureAppLogs(app, logs);
+  const page = await app.firstWindow();
+  capturePageLogs(page, logs);
+  app.on("window", (windowPage) => capturePageLogs(windowPage, logs));
+  await page.waitForLoadState("domcontentloaded");
+  await expect(page.getByRole("main", { name: "VibCut 工作台" })).toBeVisible();
+  return { app, page };
+}
+
+function captureAppLogs(app: ElectronApplication, logs: string[]): void {
+  app.on("console", (message) => logs.push(`main:${message.type()}:${message.text()}`));
+  app.process().stdout?.on("data", (chunk: Buffer | string) => logs.push(`stdout:${chunk.toString()}`));
+  app.process().stderr?.on("data", (chunk: Buffer | string) => logs.push(`stderr:${chunk.toString()}`));
+}
+
+function capturePageLogs(page: Page, logs: string[]): void {
+  page.on("console", (message) => logs.push(`renderer:${message.type()}:${message.text()}`));
+  page.on("pageerror", (error) => logs.push(`renderer:pageerror:${error.message}`));
+}
+
+function createFixtures(root: string): FixturePaths {
   const sourceDir = path.join(root, "source");
   fs.mkdirSync(sourceDir, { recursive: true });
   const videoPath = path.join(sourceDir, "speech.mp4");

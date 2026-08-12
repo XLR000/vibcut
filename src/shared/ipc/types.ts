@@ -12,7 +12,7 @@ import type {
   RemoveMediaAssetInput,
   SelectImportFilesResult
 } from "../media/types";
-import type { ProviderConfigSummary, SaveProviderConfigInput } from "../providers/types";
+import type { ConfigureProviderInput, ProviderConfigSummary } from "../providers/types";
 import type {
   CreateTranscriptFromSubtitleInput,
   GetTranscriptInput,
@@ -97,7 +97,10 @@ export interface MediaTaskApi {
 
 export interface ProviderApi {
   list: () => Promise<ProviderConfigSummary[]>;
-  saveDefault: (input: SaveProviderConfigInput) => Promise<ProviderConfigSummary>;
+  configure: (input: ConfigureProviderInput) => Promise<ProviderConfigSummary>;
+  testConnection: (providerId: string) => Promise<ProviderConfigSummary>;
+  clearCredential: (providerId: string) => Promise<ProviderConfigSummary>;
+  refreshStatuses: () => Promise<ProviderConfigSummary[]>;
 }
 
 export interface TranscriptApi {

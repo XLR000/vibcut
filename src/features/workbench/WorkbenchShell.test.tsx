@@ -3,99 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkbenchShell } from "./WorkbenchShell";
 import { useProjectStore } from "../projects/projectStore";
 import { useMediaStore } from "../import/mediaStore";
-import { useMediaTaskStore } from "../media-tasks/mediaTaskStore";
-import { useProviderStore } from "../providers/providerStore";
-import { useTimelineStore } from "../timeline/timelineStore";
 import type { MediaAssetSummary } from "../../shared/media/types";
-import { createAsset, createProject, createTask } from "./workbenchTestFixtures";
-import { useSkillStore } from "../skills/skillStore";
+import { createAsset, createProject } from "./workbenchTestFixtures";
+import { setupWorkbenchTest } from "./workbenchTestSetup";
 
 beforeEach(() => {
-  useProjectStore.setState({
-    currentProject: null,
-    draftTargetAspectRatio: "16:9",
-    recentProjects: [],
-    status: "idle",
-    errorMessage: null
-  });
-  useMediaStore.setState({ assets: [], status: "idle", errorMessage: null });
-  useMediaTaskStore.setState({
-    tasks: [],
-    projectId: null,
-    status: "idle",
-    errorMessage: null
-  });
-  useTimelineStore.setState({ currentTime: 0, duration: 0, isPlaying: false,
-    playbackRequestId: 0,
-    togglePlaybackRequestId: 0,
-    playbackStartTime: null,
-    playbackEndTime: null,
-    zoom: 1 });
-  useProviderStore.setState({
-    providers: [],
-    status: "idle",
-    errorMessage: null
-  });
-  useSkillStore.setState({ skills: [], selected: null, status: "idle", errorMessage: null });
-
-  window.vibcut = {
-    getAppStatus: vi.fn(),
-    projects: {
-      create: vi.fn(),
-      open: vi.fn(),
-      listRecent: vi.fn().mockResolvedValue([]),
-      removeRecent: vi.fn(),
-      delete: vi.fn(),
-      updateSettings: vi.fn()
-    },
-    media: {
-      selectImportFiles: vi.fn().mockResolvedValue({ filePaths: [] }),
-      importFiles: vi.fn().mockResolvedValue([]),
-      listProjectAssets: vi.fn().mockResolvedValue([]),
-      removeAsset: vi.fn().mockResolvedValue(undefined)
-    },
-    mediaTasks: {
-      start: vi.fn(({ projectId, assetId }) =>
-        Promise.resolve(createTask("task-1", projectId, assetId))
-      ),
-      cancel: vi.fn(),
-      list: vi.fn().mockResolvedValue([]),
-      onUpdated: vi.fn().mockReturnValue(() => undefined)
-    },
-    transcripts: {
-      get: vi.fn().mockResolvedValue(null),
-      createFromSubtitle: vi.fn(),
-      updateSegment: vi.fn(),
-      start: vi.fn(),
-      cancel: vi.fn(),
-      listTasks: vi.fn().mockResolvedValue([]),
-      onTaskUpdated: vi.fn().mockReturnValue(() => undefined)
-    },
-    providers: {
-      list: vi.fn().mockResolvedValue([
-        {
-          id: "Codex",
-          providerType: "Codex",
-          displayName: "Codex",
-          authStatus: "not_configured",
-          modelId: null,
-          reasoningLevel: null,
-          isDefault: false,
-          createdAt: 0,
-          updatedAt: 0
-        }
-      ]),
-      saveDefault: vi.fn()
-    },
-    skills: {
-      list: vi.fn().mockResolvedValue([]),
-      import: vi.fn().mockResolvedValue(null),
-      getDetail: vi.fn(),
-      update: vi.fn(),
-      uninstall: vi.fn()
-    }
-  };
-  vi.spyOn(window, "confirm").mockReturnValue(true);
+  setupWorkbenchTest();
 });
 
 afterEach(() => {
@@ -107,7 +20,7 @@ describe("WorkbenchShell", () => {
     render(<WorkbenchShell />);
 
     await waitFor(() => expect(window.vibcut?.projects.listRecent).toHaveBeenCalled());
-    await waitFor(() => expect(window.vibcut?.providers.list).toHaveBeenCalled());
+    await waitFor(() => expect(window.vibcut?.providers.refreshStatuses).toHaveBeenCalled());
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
     expect(screen.getByTitle("Agent")).toBeEnabled();
     expect(screen.getByTitle("素材")).toBeEnabled();
@@ -119,7 +32,17 @@ describe("WorkbenchShell", () => {
     expect(screen.getByTitle("重置主体位置")).toBeDisabled();
     expect(screen.getByTitle("撤销")).toBeDisabled();
     expect(screen.getByRole("region", { name: "素材导入" })).toHaveTextContent("MP4 / MOV");
-    expect(screen.getByLabelText("Provider 状态")).toHaveTextContent("Agent Runtime 未连接");
+    const providerStatus = screen.getByLabelText("Provider 状态");
+    expect(providerStatus).toHaveTextContent("Codex");
+    expect(providerStatus).toHaveTextContent("Claude Code");
+    expect(providerStatus).toHaveTextContent("通义千问");
+    expect(providerStatus).toHaveTextContent("自定义 Responses");
+    expect(screen.queryByRole("region", { name: "设置面板" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新建本地项目" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "配置 Provider" }));
+    expect(screen.getByRole("region", { name: "设置面板" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Provider 设置" })).toHaveTextContent("Codex");
+    fireEvent.click(screen.getByTitle("Agent"));
     expect(screen.getByRole("region", { name: "画面比例" })).toHaveTextContent("9:16");
     expect(screen.getByRole("region", { name: "Agent 指令" })).toHaveTextContent(
       "口播粗剪"
@@ -147,6 +70,28 @@ describe("WorkbenchShell", () => {
     fireEvent.click(screen.getByTitle("设置"));
     expect(shell).not.toHaveClass("is-side-panel-collapsed");
     expect(screen.getByRole("region", { name: "设置面板" })).toBeInTheDocument();
+  });
+
+  it("updates project cloud AI from settings and shows the exact privacy disclosure", async () => {
+    const project = createProject("project-privacy", "隐私项目");
+    useProjectStore.setState({ currentProject: project });
+    window.vibcut!.projects.updateSettings = vi.fn().mockResolvedValue({
+      ...project,
+      settings: { ...project.settings, cloudAiEnabled: false }
+    });
+
+    render(<WorkbenchShell />);
+    fireEvent.click(screen.getByTitle("设置"));
+
+    expect(screen.getByText(
+      "将发送字幕文本、时间戳、剪辑目标和 Skill 规则；不会发送视频或音频"
+    )).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "允许当前项目使用云 AI" }));
+
+    await waitFor(() => expect(window.vibcut?.projects.updateSettings).toHaveBeenCalledWith({
+      projectId: "project-privacy",
+      settings: { cloudAiEnabled: false }
+    }));
   });
 
   it("switches the review panel between media, transcript, and suggestions", async () => {

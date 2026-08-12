@@ -14,7 +14,10 @@ test("routes every workbench navigation entry to its real panel", async ({ vibcu
 
   await page.getByTitle("设置").click();
   await expect(page.getByRole("region", { name: "设置面板" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Provider 设置" })).toContainText("第三方 API");
+  const providerSettings = page.getByRole("region", { name: "Provider 设置" });
+  await expect(providerSettings).toBeVisible();
+  await expect(providerSettings).toContainText("通义千问");
+  await expect(providerSettings).toContainText("自定义 Responses");
 
   await page.getByTitle("折叠面板").click();
   await expect(page.getByLabel("功能面板")).toHaveCount(0);

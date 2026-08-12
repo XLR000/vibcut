@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, net, protocol } from "electron";
+import { app, BrowserWindow, ipcMain, net, protocol, safeStorage } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { IPC_CHANNELS } from "../src/shared/ipc/channels";
@@ -19,10 +19,11 @@ import { MediaTaskQueue } from "./services/mediaTaskQueue";
 import { MediaTaskService } from "./services/mediaTaskService";
 import { ProjectService } from "./services/projectService";
 import { ProviderConfigService } from "./services/providerConfigService";
+import { ProviderCredentialVault } from "./security/providerCredentialVault";
 import { TranscriptService } from "./services/transcriptService";
 import { AgentRuntime } from "./services/agent/agentRuntime";
 import { AgentRunService } from "./services/agent/agentRunService";
-import { createPlaceholderProviderAdapters } from "./services/agent/providerAdapters";
+import { createProviderAdapters } from "./services/agent/providerAdapters";
 import { SuggestionService } from "./services/suggestionService";
 import { LocalWhisperProvider } from "./services/transcription/localWhisperProvider";
 import { TransformersWhisperProvider } from "./services/transcription/transformersWhisperProvider";
@@ -115,7 +116,18 @@ app.whenReady().then(async () => {
     mediaImportService,
     projectService
   );
-  const providerConfigService = new ProviderConfigService({ database });
+  const providerCredentialVault = new ProviderCredentialVault({
+    appDataDir,
+    safeStorage: {
+      isAsyncEncryptionAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
+      encryptStringAsync: (plaintext) => safeStorage.encryptStringAsync(plaintext),
+      decryptStringAsync: async (ciphertext) => (await safeStorage.decryptStringAsync(ciphertext)).result
+    }
+  });
+  const providerConfigService = new ProviderConfigService({
+    database,
+    credentialVault: providerCredentialVault
+  });
   const transcriptService = new TranscriptService(database);
   const subtitleTrackService = new SubtitleTrackService(database);
   const cropSettingsService = new CropSettingsService(database);
@@ -139,10 +151,13 @@ app.whenReady().then(async () => {
   const skillPermissionService = new SkillPermissionService(database);
   const agentRunService = new AgentRunService({
     database,
+    projectService,
     transcriptService,
     suggestionService,
     providerConfigService,
-    runtime: new AgentRuntime(createPlaceholderProviderAdapters()),
+    runtime: new AgentRuntime(createProviderAdapters({
+      resolveCredential: (providerId) => providerCredentialVault.read(providerId)
+    })),
     skillSelector: new SkillSelector(skillPackageService),
     skillPermissions: skillPermissionService
   });

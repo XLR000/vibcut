@@ -86,7 +86,7 @@ export function WorkbenchShell() {
   const clearSubtitleTrack = useSubtitleTrackStore((state) => state.clear);
   const loadSubtitleTrack = useSubtitleTrackStore((state) => state.load);
   const loadSkills = useSkillStore((state) => state.load);
-  const loadProviders = useProviderStore((state) => state.loadProviders);
+  const refreshProviders = useProviderStore((state) => state.refreshProviders);
   const clearExports = useExportStore((state) => state.clear);
 
   useEffect(() => subscribeToMediaTasks(), []);
@@ -94,7 +94,7 @@ export function WorkbenchShell() {
   useEffect(() => subscribeToAgentState(), []);
   useEffect(() => subscribeToExportJobs(), []);
   useEffect(() => { void loadSkills(); }, [loadSkills]);
-  useEffect(() => { void loadProviders(); }, [loadProviders]);
+  useEffect(() => { void refreshProviders(); }, [refreshProviders]);
 
   useEffect(() => {
     if (!currentProjectId) {
@@ -199,7 +199,10 @@ export function WorkbenchShell() {
             <p className="eyebrow">当前项目</p>
             <h2>{currentProject?.name ?? "未命名项目"}</h2>
           </div>
-          <ProviderStatusCard />
+          <ProviderStatusCard onConfigure={() => {
+            setSidePanel("settings");
+            setSidePanelCollapsed(false);
+          }} />
         </header>
 
         <WorkflowStatusBar onNavigate={handleWorkflowNavigate} />

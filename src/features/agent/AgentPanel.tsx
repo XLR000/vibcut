@@ -3,7 +3,6 @@ import { Clapperboard, Send, X } from "lucide-react";
 import { formatTime } from "../../shared/time/formatTime";
 import { useMediaStore } from "../import/mediaStore";
 import { useProjectStore } from "../projects/projectStore";
-import { useProviderStore } from "../providers/providerStore";
 import { useTranscriptStore } from "../transcript/transcriptStore";
 import { useTimelineEditorStore } from "../timeline/timelineEditorStore";
 import { AgentExecutionTree } from "./AgentExecutionTree";
@@ -20,14 +19,12 @@ export function AgentPanel() {
   const assets = useMediaStore((state) => state.assets);
   const transcript = useTranscriptStore((state) => state.transcript);
   const transcriptMediaId = useTranscriptStore((state) => state.mediaAssetId);
-  const providers = useProviderStore((state) => state.providers);
   const { clear, load, run, start, cancel, decidePermission, permissionRequest, status } = useAgentStore();
   const installedSkills = useSkillStore((state) => state.skills);
   const skills = useMemo(() => installedSkills.filter((skill) => skill.enabled), [installedSkills]);
   const video = assets.find(
     (asset) => asset.fileType === "video" && asset.id === transcriptMediaId
   ) ?? assets.find((asset) => asset.fileType === "video");
-  const activeProvider = providers.find((provider) => provider.isDefault && provider.authStatus === "connected");
   const timeline = useTimelineEditorStore((state) => state.timeline);
   const selectedClipId = useTimelineEditorStore((state) => state.selectedClipId);
   const selectClip = useTimelineEditorStore((state) => state.selectClip);
@@ -87,8 +84,8 @@ export function AgentPanel() {
       </label>
       <div className="agent-command-row">
         <p>
-          {activeProvider
-            ? `将向 ${activeProvider.displayName} 发送字幕文本，不发送视频。`
+          {project?.settings.cloudAiEnabled
+            ? "将发送字幕文本、时间戳、剪辑目标和 Skill 规则；不会发送视频或音频"
             : "使用本地口播规则，不发送视频或字幕。"}
         </p>
         <button

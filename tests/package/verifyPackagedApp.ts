@@ -47,6 +47,7 @@ try {
     await page.getByTitle(entry).click();
     await page.getByRole("region", { name: panel }).waitFor({ state: "visible" });
   }
+  await verifyProviderSettings(page);
   await page.getByTitle("折叠面板").click();
   const workspaceBox = await page.getByLabel("剪辑工作区").boundingBox();
   if (!workspaceBox || workspaceBox.width <= 500) {
@@ -110,6 +111,19 @@ function verifyBundleMetadata(): void {
     throw new Error("打包产物意外包含 Developer ID 签名");
   }
   if (signature.includes("Authority=")) throw new Error("打包产物意外包含签名证书 Authority");
+}
+
+async function verifyProviderSettings(page: Page): Promise<void> {
+  await page.getByRole("heading", { name: "Provider", exact: true }).waitFor({ state: "visible" });
+  for (const label of ["通义千问配置", "自定义 Responses配置"] as const) {
+    const group = page.getByRole("group", { name: label });
+    await group.waitFor({ state: "visible" });
+    const credential = group.getByLabel("API Key");
+    if (await credential.getAttribute("type") !== "password") {
+      throw new Error(`打包应用 ${label} 的 API Key 控件未隐藏输入`);
+    }
+  }
+  await page.getByRole("checkbox", { name: "允许当前项目使用云 AI" }).waitFor({ state: "visible" });
 }
 
 function plistValue(key: string): string {

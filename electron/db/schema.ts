@@ -41,10 +41,16 @@ export const providerConfigs = sqliteTable("provider_configs", {
   }).notNull(),
   displayName: text("display_name").notNull(),
   authStatus: text("auth_status", {
-    enum: ["not_configured", "connecting", "connected", "error"]
+    enum: ["not_configured", "connecting", "connected", "error", "unavailable"]
   }).notNull(),
   modelId: text("model_id"),
   reasoningLevel: text("reasoning_level"),
+  providerPreset: text("provider_preset", {
+    enum: ["codex-cli", "claude-code-cli", "qwen-bailian", "custom-responses"]
+  }),
+  baseUrl: text("base_url"),
+  lastError: text("last_error"),
+  credentialConfigured: integer("credential_configured").notNull().default(0),
   isDefault: integer("is_default").notNull(),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull()

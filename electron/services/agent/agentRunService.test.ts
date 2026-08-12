@@ -234,6 +234,34 @@ describe("AgentRunService", () => {
     }).run?.id).toBe(failed.run?.id);
   });
 
+  it("does not pass an invalid default third-party provider to the agent runtime", async () => {
+    database.db.insert(providerConfigs).values({
+      id: "legacy-provider",
+      providerType: "ThirdPartyAPI",
+      displayName: "Legacy API",
+      authStatus: "connected",
+      modelId: "gpt-compatible",
+      reasoningLevel: null,
+      providerPreset: "custom-responses",
+      baseUrl: "https://legacy-user@api.example.com/v1?query=example",
+      lastError: null,
+      credentialConfigured: 1,
+      isDefault: 1,
+      createdAt: 1,
+      updatedAt: 1
+    }).run();
+    const analyze = vi.fn().mockResolvedValue({ detections: [], providerType: null });
+    const service = createService({ analyze });
+
+    service.start({ projectId: "project-1", mediaAssetId: "video-1", instruction: "继续分析" });
+
+    await vi.waitFor(() => expect(service.getState({
+      projectId: "project-1",
+      mediaAssetId: "video-1"
+    }).run?.status).toBe("succeeded"));
+    expect(analyze).toHaveBeenCalledWith(expect.objectContaining({ provider: null }));
+  });
+
   it("cancels an active run without replacing suggestions", async () => {
     const analyze = vi.fn(({ signal }: { signal?: AbortSignal }) =>
       new Promise<never>((_resolve, reject) => {

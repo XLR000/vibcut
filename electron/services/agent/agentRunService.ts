@@ -11,6 +11,7 @@ import type { DecideSkillPermissionInput } from "../../../src/shared/skills/type
 import type { AppDatabase } from "../../db/client";
 import type { AgentRunRow } from "../../db/schema";
 import type { ProviderConfigService } from "../providerConfigService";
+import { ProjectService } from "../projectService";
 import type { SuggestionService } from "../suggestionService";
 import type { TranscriptService } from "../transcriptService";
 import type { AgentRuntime } from "./agentRuntime";
@@ -23,6 +24,7 @@ export const DEFAULT_AGENT_INSTRUCTION = "整理成节奏紧凑、能直接发�
 export const INTERRUPTED_RUN_MESSAGE = "应用已重启，Agent 分析已中断，请重试";
 export interface AgentRunServiceOptions {
   database: AppDatabase;
+  projectService?: Pick<ProjectService, "getProject">;
   transcriptService: TranscriptService;
   suggestionService: SuggestionService;
   providerConfigService: ProviderConfigService;
@@ -41,12 +43,17 @@ export class AgentRunService {
   private readonly idFactory: () => string;
   private readonly timeoutMs: number;
   private readonly runs: AgentRunRepository;
+  private readonly projects: Pick<ProjectService, "getProject">;
 
   constructor(private readonly options: AgentRunServiceOptions) {
     this.now = options.now ?? Date.now;
     this.idFactory = options.idFactory ?? randomUUID;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_ANALYSIS_TIMEOUT_MS;
     this.runs = new AgentRunRepository(options.database, this.idFactory);
+    this.projects = options.projectService ?? new ProjectService({
+      appDataDir: "",
+      database: options.database
+    });
     this.restoreInterruptedRuns();
   }
 
@@ -164,15 +171,26 @@ export class AgentRunService {
       this.completeStep(run, "skill", skillStepMessage(invocation?.triggerType, run.skillName));
       this.startStep(run, "analysis", "正在识别停顿、重复和冗余表达");
       const skillContent = this.options.skillPermissions?.getContent(run.id) ?? "";
+      const cloudAiEnabled = this.projects.getProject(run.projectId).settings.cloudAiEnabled;
       const result = await this.options.runtime.analyze({
         transcript,
-        instruction: skillContent ? `${run.instruction}\n\n以下是本次选用的 Skill 规则：\n${skillContent}` : run.instruction,
+        instruction: skillContent
+          ? `${run.instruction}\n\n以下是本次选用的 Skill 规则：\n${skillContent}`
+          : run.instruction,
+        cloudAiEnabled,
+        skillRules: skillContent,
         provider: this.options.providerConfigService.getDefaultProvider(),
         signal: controller.signal
       });
       if (controller.signal.aborted) throw new Error("Agent 分析已取消");
       this.updateRun(runId, { providerType: result.providerType });
-      this.completeStep(run, "analysis", `识别到 ${result.detections.length} 处可复核内容`);
+      this.completeStep(
+        run,
+        "analysis",
+        cloudAiEnabled
+          ? `识别到 ${result.detections.length} 处可复核内容`
+          : "使用本地规则（云 AI 已关闭）"
+      );
 
       this.startStep(run, "suggestions", "正在生成风险分级和默认选择");
       const suggestions = this.options.suggestionService.replaceSuggestions({

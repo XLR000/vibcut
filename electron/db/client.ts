@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
-import { INITIAL_MIGRATION_SQL } from "./migrations";
+import { INITIAL_MIGRATION_SQL, migrateProviderConfigColumns } from "./migrations";
 import * as schema from "./schema";
 
 export interface AppDatabase {
@@ -17,6 +17,7 @@ export function createAppDatabase(databasePath: string): AppDatabase {
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
   sqlite.exec(INITIAL_MIGRATION_SQL);
+  migrateProviderConfigColumns(sqlite);
 
   return {
     sqlite,
